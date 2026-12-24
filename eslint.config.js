@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "coverage", "build"] },
+  { ignores: ["dist", "**/node_modules", "coverage", "build", "site", "web/test-results"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
@@ -12,9 +12,9 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**", "test/fixtures/**/*.mjs"],
+    files: ["scripts/**", "test/fixtures/**/*.mjs", "web/**/*.mjs"],
     languageOptions: {
-      globals: { process: "readonly", console: "readonly", Response: "readonly", URL: "readonly", setTimeout: "readonly", setInterval: "readonly", fetch: "readonly", AbortSignal: "readonly", Buffer: "readonly", clearTimeout: "readonly" },
+      globals: { process: "readonly", console: "readonly", Response: "readonly", URL: "readonly", setTimeout: "readonly", setInterval: "readonly", fetch: "readonly", AbortSignal: "readonly", Buffer: "readonly", clearTimeout: "readonly", Request: "readonly", Headers: "readonly" },
     },
   },
 );

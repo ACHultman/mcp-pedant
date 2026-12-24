@@ -124,6 +124,13 @@ export interface Evidence {
     unknownPrompt: Outcome | null;
   };
   elapsedMs: number;
+  /**
+   * What could not be observed from where the audit ran, in sentences. Absent
+   * when nothing was out of reach, which is always the case from a terminal.
+   * The browser build fills it in: a page cannot start a process, cannot
+   * choose its own `Origin`, and is shown only what CORS lets it see.
+   */
+  unobserved?: string[];
 }
 
 export function emptyList(reason: string): ListEvidence {

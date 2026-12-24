@@ -43,3 +43,22 @@ Rules that need a model to judge. Rules about style. Audits of named third-party
 ## The README picture
 
 The terminal picture at the top of the README is drawn from real output by `scripts/render-hero.mjs`. If you change what the tool prints, run `npm run build && npm run hero`, look at the four files in `.github/readme/`, and commit them. It audits the filesystem reference server, so it needs the network, and the report includes a response time, so it is not checked in CI. The header of the script says what is cut and what styling is added.
+
+## The playground
+
+`web/` is the browser version: a static site, published to GitHub Pages by `.github/workflows/site.yml` from the same commit as everything else. Its build and test tools have their own `web/package.json`, so installing mcp-pedant from git does not pull in a bundler and a browser driver.
+
+```sh
+npm ci --prefix web
+npm run site         # build into site/
+npm run test:web     # the built engine against the CLI, and the audit behind browser-style CORS
+npm --prefix web run e2e:install   # once: the three browsers
+npm run test:e2e     # the page itself, in Chromium, Firefox and WebKit
+```
+
+Two things hold it together, and a change that breaks either is a bug.
+
+- **It runs the CLI's code.** `src/browser.ts` is the entry with nothing of Node behind it. The page does not have its own rules, its own grading or its own wording, and `web/test/parity.test.ts` loads the built `engine.js` and requires the same report as the CLI for a record of every fault the fixture can commit. A new rule needs nothing done here.
+- **It does not claim what it was not shown.** A browser reports a CORS refusal, a failed preflight and a dropped connection as the same error. `web/engine/audit.ts` turns every such reply into "not observed" before any rule runs, and the report lists it. If you add a probe, check what a page sees when the reply is hidden, and add the case to `web/fixtures/cors-server.mjs`.
+
+The page's Content-Security-Policy is in `web/build.mjs` and is asserted, character for character, in `web/test/build.test.ts`. The engine runs in a sandboxed frame because Ajv needs `eval` and the page must not have it; do not merge the two.

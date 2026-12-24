@@ -50,7 +50,11 @@
     "prepare": "npm run build",
     "docs:checklist": "node scripts/gen-checklist-doc.mjs",
     "mcpb": "node scripts/build-mcpb.mjs",
-    "hero": "node scripts/render-hero.mjs"
+    "hero": "node scripts/render-hero.mjs",
+    "site": "npm run build && node web/build.mjs",
+    "typecheck:web": "tsc -p web/tsconfig.json",
+    "test:web": "vitest run --config web/vitest.config.ts",
+    "test:e2e": "npm run site && npm --prefix web run e2e"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
