@@ -1,13 +1,16 @@
-import type { Report } from "./audit.js";
+import type { Report } from "./judge.js";
 import { SEVERITY_ORDER } from "./grade.js";
 import type { Basis, Finding, Severity } from "./rules/types.js";
 
-const BASIS_LABEL: Record<Basis, string> = {
+export const BASIS_LABEL: Record<Basis, string> = {
   "spec-must": "spec: MUST",
   "spec-should": "spec: SHOULD",
   spec: "spec",
   opinion: "opinion",
 };
+
+/** Heading for what was out of reach. Only a browser audit has anything to put under it. */
+export const NOT_OBSERVED_TITLE = "What I did not look at";
 
 interface Paint {
   bold(text: string): string;
@@ -41,13 +44,13 @@ function wrapText(text: string, width: number, indent: string): string {
   return lines.join(`\n${indent}`);
 }
 
-interface Group {
+export interface Group {
   head: Finding;
   findings: Finding[];
 }
 
 /** Findings of one rule at one severity, in report order. */
-function grouped(findings: Finding[]): Group[] {
+export function grouped(findings: Finding[]): Group[] {
   const groups = new Map<string, Group>();
   for (const finding of findings) {
     const key = `${finding.severity}\u0000${finding.id}`;
@@ -59,7 +62,7 @@ function grouped(findings: Finding[]): Group[] {
 }
 
 /** Hits of one rule that say the same thing about different subjects, merged. */
-function lines(group: Group): { subjects: string[]; message: string }[] {
+export function lines(group: Group): { subjects: string[]; message: string }[] {
   const merged = new Map<string, string[]>();
   for (const finding of group.findings) {
     const subjects = merged.get(finding.message) ?? [];
@@ -89,12 +92,12 @@ function count(n: number, noun: string): string {
   return `${String(n)} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-function summaryLine(report: Report): string {
+export function summaryLine(report: Report): string {
   const counts = report.grade?.counts ?? { high: 0, medium: 0, low: 0, info: 0 };
   return SEVERITY_ORDER.map((severity) => `${String(counts[severity])} ${severity}`).join(", ");
 }
 
-function exercisedLines(report: Report): string[] {
+export function exercisedLines(report: Report): string[] {
   const { exercised } = report;
   const lines: string[] = [];
   const eras = exercised.eras.length > 0 ? exercised.eras.join(" and ") : "no protocol version";
@@ -154,6 +157,12 @@ export function renderText(report: Report, options: { color?: boolean; width?: n
   out.push("");
   out.push(paint.bold("What I did"));
   for (const line of exercisedLines(report)) out.push(`  ${wrapText(line, width - 2, "  ")}`);
+  const notObserved = report.exercised.notObserved ?? [];
+  if (notObserved.length > 0) {
+    out.push("");
+    out.push(paint.bold(NOT_OBSERVED_TITLE));
+    for (const line of notObserved) out.push(`  ${wrapText(line, width - 2, "  ")}`);
+  }
   out.push("");
   out.push(remark(report));
   return `${out.join("\n")}\n`;
@@ -186,6 +195,11 @@ export function renderMarkdown(report: Report): string {
   }
   out.push("", "### What I did", "");
   for (const line of exercisedLines(report)) out.push(`- ${line}`);
+  const notObserved = report.exercised.notObserved ?? [];
+  if (notObserved.length > 0) {
+    out.push("", `### ${NOT_OBSERVED_TITLE}`, "");
+    for (const line of notObserved) out.push(`- ${line}`);
+  }
   out.push("", remark(report));
   return `${out.join("\n")}\n`;
 }
