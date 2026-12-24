@@ -1,0 +1,300 @@
+# mcp-pedant
+
+A code review for your MCP server from someone who has actually read the spec.
+
+Point it at a server. It connects as a client, reads what the server declares, pokes it carefully, and writes down what it would say in review. Every finding names a rule, the reason, the fix, and the page of the spec or SDK docs it comes from. It is deterministic. It calls no model, needs no API key, and sends nothing anywhere.
+
+This is the official filesystem reference server, unedited:
+
+```
+$ mcp-pedant -- npx -y @modelcontextprotocol/server-filesystem .
+
+secure-filesystem-server 2.5.0  stdio, 2026-07-28 + 2025-11-25
+Grade A  94/100  0 high, 0 medium, 2 low, 2 info
+
+LOW    Description says what the tool does, not when to call it  tool/description-no-usage-guidance [opinion]
+  - read_file: Nothing about when to use it, when not to, or what it depends on.
+  why  Tools are model-controlled: the model decides to call one from its description alone. A
+       label gets a tool called at the wrong time, or never. I look for any phrasing about when,
+       when not, or what must be true first, and only complain when there is none.
+  fix  Add a sentence that starts "Use when" or "Do not use for", or name what to call instead.
+  ref  https://modelcontextprotocol.io/specification/2026-07-28/server/tools#user-interaction-model
+
+LOW    Free-text and array inputs with no declared bounds  tools/inputs-unbounded [opinion]
+  - 6 parameters with no limit: `read_multiple_files.paths`, `write_file.content`,
+    `append_file.content`, `edit_file.edits`, `directory_tree.excludePatterns`,
+    `search_files.excludePatterns`.
+  why  Servers must validate tool input. A limit that exists only in the handler is one the
+       model discovers by hitting it; a limit that exists nowhere is a model pasting a whole
+       file into `query`. I only look at arrays and at strings whose name or description says
+       free text (`query`, `content`, a description asking for a sentence), and report once per
+       server: it is a habit, not a list of bugs.
+  fix  Declare `maxLength` on the strings and `maxItems` on the arrays, with the limits the
+       handler already enforces.
+  ref  https://modelcontextprotocol.io/specification/2026-07-28/server/tools#security-considerations
+
+INFO   No server instructions  server/instructions-missing [opinion]
+  - The server returned no `instructions`.
+  why  `instructions` is where a server says how its tools fit together: what to call first,
+       what not to combine. Tool descriptions cannot do that job one tool at a time.
+  fix  Add a short `instructions` string covering workflow across tools. Do not repeat the tool
+       descriptions.
+  ref  https://modelcontextprotocol.io/specification/2026-07-28/server/discover#discoverresult
+
+INFO   Parameterless tool accepts any object  tool/no-params-open-schema [spec]
+  - list_allowed_directories: No properties, and `additionalProperties` is not false.
+  why  For a tool with no parameters the spec recommends `additionalProperties: false`, so
+       arguments sent by mistake are rejected instead of ignored.
+  fix  Use `{ "type": "object", "additionalProperties": false }`.
+  ref  https://modelcontextprotocol.io/specification/2026-07-28/server/tools#tool
+
+What I did
+  Connected over stdio speaking 2026-07-28 and 2025-11-25, first reply after 520 ms.
+  Read 18 tools, 0 prompts and 1 resource.
+  Called with no arguments, because they are declared read-only: list_allowed_directories.
+  Sent arguments their own schema rejects: read_file, read_text_file, read_media_file,
+  read_multiple_files, list_directory, list_directory_with_sizes, directory_tree, search_files,
+  get_file_info.
+  Did not call (not declared read-only): write_file, append_file, edit_file, create_directory,
+  move_file, copy_file, delete_file, delete_directory.
+  Nothing was called that could change state. --probe-writes sends those tools invalid arguments
+  too.
+
+Solid. What is left is the kind of thing that gets fixed on a Friday.
+```
+
+That is a good server, and it still lost six points. That is the idea. Both findings that cost points are tagged `[opinion]`, because they are mine and not the spec's. The last section says exactly what was run against the server and what was not.
+
+My own servers get the same treatment. [receipts-mcp](https://github.com/ACHultman/receipts-mcp) scored 97: its handler caps a claim at 500 characters and its schema never mentions it.
+
+## Why
+
+I shipped a few MCP servers and kept making the same class of mistake. None of them were crashes. A description that says what a tool does but not when to call it. A tool with no annotations, which a client must then treat as destructive. A validation failure thrown as a protocol error, where the model never sees it and cannot correct itself. A server that only speaks the handshake protocol, five months after the spec dropped the handshake.
+
+These are review comments. So I wrote the reviewer.
+
+## Use it
+
+Node 22 or later. It is not on npm; it installs from GitHub and builds on install.
+
+```sh
+# a stdio server: everything after -- is the command
+npx -y github:ACHultman/mcp-pedant -- node dist/index.js
+
+# a Streamable HTTP endpoint
+npx -y github:ACHultman/mcp-pedant https://example.com/mcp
+npx -y github:ACHultman/mcp-pedant --header "Authorization: Bearer $TOKEN" https://example.com/mcp
+```
+
+Newer npm releases refuse git dependencies unless you pass `--allow-git=all`. The first run clones and compiles, which takes a while. See [Install notes](#install-notes) for the measured numbers.
+
+Useful flags:
+
+| Flag | What it does |
+| --- | --- |
+| `--static` | Read the declared surface only. Call no tool, send no probe. |
+| `--probe-writes` | Also send schema-invalid arguments to tools that are not declared read-only. |
+| `--json`, `--markdown` | The report as JSON or markdown. |
+| `--fail-on <severity>` | Exit 1 at or above `high` (default), `medium`, `low` or `info`. `never` always exits 0. |
+| `--disable <ids>` | Comma-separated rule ids. `tool/*` disables a category. |
+| `--evidence` | Print the raw record the rules ran on. For when you think I am wrong. |
+
+Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 could not audit.
+
+A `mcp-pedant.config.json` in the working directory does the same job as the flags:
+
+```json
+{
+  "disable": ["tool/output-schema-missing"],
+  "severity": { "era/legacy-only": "medium" },
+  "failOn": "medium"
+}
+```
+
+### In CI
+
+There is a composite action in this repository. Build your server first, then:
+
+```yaml
+- uses: actions/setup-node@v4
+  with:
+    node-version: 22
+- uses: ACHultman/mcp-pedant@main
+  with:
+    target: node dist/index.js
+    fail-on: medium
+```
+
+`target` is a URL or a command. The command is split on whitespace and never passed through a shell. The report is also written to the job summary. Pin a commit SHA instead of `main` if you want the rules to hold still.
+
+### As an MCP server
+
+The same audit is available as tools, so an agent building a server can review its own work.
+
+```sh
+claude mcp add pedant -- npx -y -p github:ACHultman/mcp-pedant mcp-pedant-server
+```
+
+| Tool | What it does |
+| --- | --- |
+| `audit_server` | Audits a stdio command or a URL and returns the report, structured and as text. Not read-only: it starts a process. |
+| `list_rules` | Every rule, optionally filtered by severity. |
+| `explain_rule` | One rule in full: rationale, fix, reference. |
+
+HTTP credentials for audited servers come from the `MCP_PEDANT_HEADERS` environment variable, never from tool arguments. I have a rule about that.
+
+The server mode audits itself in CI and has to come back with no findings.
+
+## The safety model
+
+Auditing a server means running it. I would rather say how than pretend otherwise.
+
+- **A stdio command is arbitrary code.** It runs on your machine, with your environment and your permissions. The CLI says so before it starts. Only audit commands you would run yourself.
+- **Only tools declared read-only are called.** That means `readOnlyHint: true`. A tool with no annotations is not called at all.
+- **Calls are minimal or deliberately wrong.** A read-only tool with no required arguments is called once with `{}`. Every read-only tool is called once with arguments its own schema rejects, to see how it refuses.
+- **`readOnlyHint` is a claim, not a guarantee.** A server can lie about it. If you do not trust the server, use `--static`.
+- **`--probe-writes` is opt-in and does what it says.** It sends invalid arguments to the remaining tools. A server that validates will refuse them. One that does not may act on them, which is the bug it is looking for, and also a real side effect.
+- **Everything has a deadline.** Ten seconds per request, thirty for startup, two minutes for the whole audit.
+- **The child process does not outlive the audit.** Stdin is closed, then SIGTERM, then SIGKILL to the whole process group. There is a test with a server that ignores the first two.
+- **The report says what happened.** What was called, what was sent invalid input, what was skipped and why.
+
+Three other probes are always sent unless `--static`: a call to a tool that does not exist, a method that does not exist, and a request for protocol version `1900-01-01`. For HTTP there is also a request with a hostile `Origin`, one with a mismatched `Mcp-Method` header, and a `DELETE` to end any session the audit opened.
+
+## Rules
+
+53 rules. Each has a stable id, a severity, and a basis: `spec: MUST`, `spec: SHOULD`, `spec` (it follows from the schema or the text), or `opinion`. Opinions are labelled in every report, and the rationale is the argument. Full text with references is in [docs/rules.md](docs/rules.md), which is generated from the code.
+
+**Protocol eras.** The 2026-07-28 revision removed the `initialize` handshake. Servers now come in three kinds.
+
+| Rule | Severity | In one line |
+| --- | --- | --- |
+| `era/legacy-only` | low | Speaks only the handshake protocol. Current clients cope, for now. |
+| `era/modern-only` | info | Speaks only 2026-07-28. Older clients cannot connect and cannot be told why. |
+| `era/initialize-rejection-unhelpful` | low | Refuses `initialize` without naming the versions it does support. |
+| `era/old-legacy-version` | low | Negotiates a handshake version older than 2025-11-25. |
+| `era/surface-drift` | low | Offers different tools depending on which era the client speaks. |
+
+**Protocol.**
+
+| Rule | Severity | In one line |
+| --- | --- | --- |
+| `discover/invalid-result` | high | `server/discover` returns something the schema rejects. |
+| `discover/server-info-missing` | low | No server name and version in the discover result. |
+| `protocol/result-type-missing` | medium | A 2026-07-28 result without `resultType`. |
+| `protocol/cache-hints-missing` | medium | A cacheable result without `ttlMs` and `cacheScope`. |
+| `protocol/invalid-result` | high | A result the SDK's own schema for that message rejects. |
+| `protocol/list-failed` | high | Declares a capability, then fails to list it. |
+| `protocol/unsupported-version-accepted` | medium | Serves a request for a protocol version that does not exist. |
+| `protocol/unknown-method` | low | An unknown method gets something other than -32601. |
+| `protocol/reserved-error-code` | medium | Emits an error code the spec reserves or has retired. |
+| `server/instructions-missing` | info | No `instructions`, so nothing explains how the tools fit together. |
+| `prompt/description-missing` | low | A prompt with no description. |
+| `resource/description-missing` | info | A resource with no description. |
+
+**Tool surface.** What the model sees before it decides anything.
+
+| Rule | Severity | In one line |
+| --- | --- | --- |
+| `tool/name-invalid` | medium | A name outside `[A-Za-z0-9_.-]{1,128}`. |
+| `tool/name-duplicate` | high | Two tools with one name. |
+| `tool/description-missing` | medium | No description. |
+| `tool/description-thin` | low | The description restates the name. |
+| `tool/description-no-usage-guidance` | low | Says what the tool does, never when to call it. |
+| `tool/description-too-long` | info | Over 2000 characters, paid for on every request. |
+| `tool/param-undescribed` | low | Parameters with no description. |
+| `tool/annotations-missing` | medium | No hints, so clients must assume destructive and open-world. |
+| `tool/destructive-by-default` | low | Not read-only and silent on `destructiveHint`, which defaults to true. |
+| `tool/annotations-contradictory` | medium | Read-only and destructive at once. |
+| `tool/read-only-suspect` | medium | Declared read-only, named `delete_something`. |
+| `tool/output-schema-missing` | info | No `outputSchema`. |
+| `tool/input-schema-invalid` | high | An input schema that does not compile. |
+| `tool/required-undefined` | medium | Requires a property it never defines. |
+| `tools/inputs-unbounded` | low | Free-text strings and arrays with no declared limit. Once per server. |
+| `tool/secret-argument` | medium | A parameter that looks like a credential. Secrets in arguments end up in transcripts. |
+| `tool/x-mcp-header-invalid` | medium | An `x-mcp-header` that breaks the spec's constraints. |
+| `tool/no-params-open-schema` | info | A parameterless tool that accepts any object. |
+| `tools/order-unstable` | low | Two `tools/list` calls, two orders. That defeats prompt caching. |
+| `tools/too-many` | info | More than 40 tools. |
+| `tools/context-cost` | info | The tool list costs more than about 10,000 tokens. |
+
+**Behaviour.** What it did when asked.
+
+| Rule | Severity | In one line |
+| --- | --- | --- |
+| `call/unknown-tool-not-protocol-error` | low | An unknown tool answered with a result, not a JSON-RPC error. |
+| `call/validation-as-protocol-error` | medium | Bad arguments answered with a JSON-RPC error. The model never sees it. |
+| `call/invalid-input-accepted` | medium | Arguments the schema rejects, accepted anyway. |
+| `call/no-reply` | medium | Invalid input made the server hang or drop the connection. |
+| `call/error-without-message` | low | `isError: true` and nothing to read. |
+| `call/output-schema-violation` | high | Declares an output schema and returns something else. |
+| `call/structured-without-text` | low | Structured content with no text block for older clients. |
+| `call/json-as-text` | low | Returns JSON inside a string and declares no structure. |
+| `call/oversized-result` | info | A result over 100 kB from a call with no arguments. |
+
+**Transports.**
+
+| Rule | Severity | In one line |
+| --- | --- | --- |
+| `stdio/stdout-noise` | high | Something other than MCP messages on stdout. Usually a `console.log`. |
+| `stdio/no-exit-on-eof` | low | Stays alive after stdin closes. |
+| `stdio/slow-start` | low | More than 3 seconds to the first reply. Medium over 10. |
+| `http/origin-not-validated` | high | A local server that answers any `Origin`. That is DNS rebinding. |
+| `http/header-mismatch-accepted` | medium | Serves a request whose `Mcp-Method` header contradicts its body. |
+| `http/plaintext` | medium | A remote endpoint over `http://`. |
+
+### The grade
+
+Start at 100. A high finding costs 15, medium 7, low 3, info nothing. A rule that fires on several tools costs its weight once, a third for each further hit, and never more than double. A is 90 and up, then 80, 65, 50. The number is a summary for people in a hurry. The findings are the review.
+
+There is at most one remark at the bottom of a report. It is chosen by the outcome, not at random.
+
+## What it does not check
+
+- **Whether your tools are correct.** It cannot know what `search` should return.
+- **Security, beyond the obvious.** No prompt-injection analysis, no tool-poisoning detection, no dependency scan. Use a security scanner for that. There are good ones.
+- **Authorization.** It sends the headers you give it. It does not test your OAuth flow.
+- **Anything it would have to change state to see.** Tools that are not read-only are never called with valid arguments, so their results are never compared with their output schemas.
+- **`resources/read`, `prompts/get`, subscriptions, sampling, elicitation.** Listed and described, not exercised.
+- **Nested parameters.** Descriptions and bounds are checked on top-level properties only.
+- **The old HTTP+SSE transport, and Windows.** Not tested, so not claimed.
+- **Description quality in any deep sense.** The "when to call it" rule looks for the phrasing of guidance. It cannot tell good guidance from bad. A model can. I chose not to use one.
+
+## How this differs from what exists
+
+I looked before building. The field is not empty. Everything below is from each project's own documentation; I did not benchmark any of them.
+
+- **[MCP Inspector](https://github.com/modelcontextprotocol/inspector)** is the official debugger. You drive it. It shows you everything and judges nothing, apart from a strict mode for schema portability. Use it to debug. It is not a review.
+- **[modelcontextprotocol/conformance](https://github.com/modelcontextprotocol/conformance)** is the official conformance suite. It answers "does this implement the protocol" with pass or fail, across more of the protocol than I cover. If you are writing an SDK, that is your tool.
+- **[mcpscore](https://github.com/mcp-box/mcpscore)** is the closest thing to this, and it is larger: more rules, registry checks, readiness checks for 2026-07-28, a GitHub Action. It is a Python engine. If you want the broadest deterministic scorecard, use it.
+- **Security scanners** such as Snyk's agent-scan and Cisco's mcp-scanner look for malicious or vulnerable servers. Different job.
+- There are also a dozen or so small linters and scorecards with overlapping ideas.
+
+So this is not the first, and I am not going to pretend. What it does that I could not find together elsewhere:
+
+- It is TypeScript and Node only. One `npx`, no Python.
+- It talks to the server over the raw wire in both protocol eras, so findings quote what was actually sent back.
+- Its rules lean toward the tool surface as a model experiences it: when to call, declared bounds, credentials in arguments, JSON hidden in strings.
+- It runs as an MCP server, so the agent writing your server can be the one who gets reviewed.
+- It writes a review, in sentences, and says what it did not look at.
+
+## Install notes
+
+Measured on my machine (M-series Mac, Node 24, npm 11), not a benchmark:
+
+<!-- INSTALL-NOTES -->
+
+## Development
+
+```sh
+npm install
+npm run check        # lint, typecheck, tests, build, self-audit
+node scripts/mutate.mjs 40   # flip operators in the rules, see if the tests notice
+```
+
+Rules are pure functions over a recorded `Evidence` object. All the I/O happens first, in `src/collect.ts`; the rules in `src/rules/` never touch the network. Each rule is tested against a fixture server that commits exactly one sin, and the test requires that rule and no other to fire. The same fixtures run over a real child process and a real HTTP socket.
+
+If a rule is wrong about the spec, that is the worst kind of bug this project can have. Open an issue with the output of `--evidence`.
+
+## Licence
+
+MIT. Adam Hultman.
