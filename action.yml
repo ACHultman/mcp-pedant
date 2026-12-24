@@ -15,6 +15,22 @@ inputs:
   fail-on:
     description: Fail the step on findings at or above this severity (high, medium, low, info, never).
     default: high
+  pass-env:
+    description: >-
+      Environment variables to hand a stdio server, separated by commas or
+      spaces, or "all" for everything. By default the server gets PATH, HOME
+      and little else, and none of the job's secrets.
+    default: ""
+  sarif-file:
+    description: >-
+      Also write the report as SARIF 2.1.0 to this path, for
+      github/codeql-action/upload-sarif. Empty writes nothing.
+    default: ""
+  sarif-anchor:
+    description: >-
+      Repository file the SARIF results are attached to. Code scanning needs a
+      file and a line; a finding about a running server has neither.
+    default: package.json
   args:
     description: Extra mcp-pedant flags, for example "--static --disable tools/inputs-unbounded".
     default: ""
@@ -34,9 +50,21 @@ runs:
       env:
         PEDANT_TARGET: ${{ inputs.target }}
         PEDANT_FAIL_ON: ${{ inputs.fail-on }}
+        PEDANT_PASS_ENV: ${{ inputs.pass-env }}
+        PEDANT_SARIF_FILE: ${{ inputs.sarif-file }}
+        PEDANT_SARIF_ANCHOR: ${{ inputs.sarif-anchor }}
         PEDANT_ARGS: ${{ inputs.args }}
-      # The inputs are expanded unquoted on purpose: word splitting turns them
-      # into arguments, and nothing in them is evaluated as shell.
+      # The target and args are expanded unquoted on purpose: word splitting
+      # turns them into arguments, and nothing in them is evaluated as shell.
       run: |
         set -f
-        node "$GITHUB_ACTION_PATH/dist/cli.js" --fail-on "$PEDANT_FAIL_ON" --summary-file "$GITHUB_STEP_SUMMARY" $PEDANT_ARGS -- $PEDANT_TARGET
+        extra=()
+        if [ "$PEDANT_PASS_ENV" = "all" ]; then
+          extra+=(--pass-all-env)
+        elif [ -n "$PEDANT_PASS_ENV" ]; then
+          extra+=(--pass-env "$(printf '%s' "$PEDANT_PASS_ENV" | tr -s ' \n\t' ',')")
+        fi
+        if [ -n "$PEDANT_SARIF_FILE" ]; then
+          extra+=(--sarif-file "$PEDANT_SARIF_FILE" --sarif-anchor "$PEDANT_SARIF_ANCHOR")
+        fi
+        node "$GITHUB_ACTION_PATH/dist/cli.js" --fail-on "$PEDANT_FAIL_ON" --summary-file "$GITHUB_STEP_SUMMARY" "${extra[@]}" $PEDANT_ARGS -- $PEDANT_TARGET

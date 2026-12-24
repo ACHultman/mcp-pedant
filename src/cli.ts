@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { audit, type AuditConfig } from "./audit.js";
 import type { Target } from "./collect.js";
@@ -7,6 +7,7 @@ import type { ProbeLevel } from "./evidence.js";
 import { atOrAbove, SEVERITY_ORDER } from "./grade.js";
 import { renderMarkdown, renderText } from "./report.js";
 import { rules } from "./rules/index.js";
+import { renderSarif } from "./sarif.js";
 import type { Severity } from "./rules/types.js";
 import { isRecord } from "./wire/types.js";
 import { VERSION } from "./version.js";
@@ -35,8 +36,13 @@ What it calls
 Output
   --json            print the report as JSON
   --markdown        print the report as markdown
+  --sarif           print the report as SARIF 2.1.0, for GitHub code scanning
   --summary-file <path>  also append the markdown report to a file, for example
                     $GITHUB_STEP_SUMMARY
+  --sarif-file <path>    also write the SARIF report to a file
+  --sarif-anchor <path>  the repository file SARIF results are attached to.
+                    Code scanning needs a file and a line; a finding about a
+                    running server has neither (default: package.json)
   --evidence        print the raw record the rules ran on, as JSON, for debugging
                     a finding you disagree with
   --fail-on <sev>   exit 1 if any finding is at or above high, medium, low or
@@ -70,6 +76,9 @@ interface Parsed {
   markdown: boolean;
   evidence: boolean;
   summaryFile: string | null;
+  sarif: boolean;
+  sarifFile: string | null;
+  sarifAnchor: string | null;
   failOn: Severity | "never" | null;
   level: ProbeLevel;
   quiet: boolean;
@@ -99,6 +108,9 @@ export function parseArgs(argv: string[]): Parsed {
     markdown: false,
     evidence: false,
     summaryFile: null,
+    sarif: false,
+    sarifFile: null,
+    sarifAnchor: null,
     failOn: null,
     level: "safe",
     quiet: false,
@@ -154,6 +166,15 @@ export function parseArgs(argv: string[]): Parsed {
         break;
       case "--evidence":
         parsed.evidence = true;
+        break;
+      case "--sarif":
+        parsed.sarif = true;
+        break;
+      case "--sarif-file":
+        parsed.sarifFile = value(arg);
+        break;
+      case "--sarif-anchor":
+        parsed.sarifAnchor = value(arg);
         break;
       case "--static":
         parsed.level = "static";
@@ -336,12 +357,15 @@ export async function main(argv: string[]): Promise<number> {
       },
     });
 
+    const sarifOptions = parsed.sarifAnchor !== null ? { anchor: parsed.sarifAnchor } : {};
     if (parsed.evidence) process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
     else if (parsed.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    else if (parsed.sarif) process.stdout.write(renderSarif(report, sarifOptions));
     else if (parsed.markdown) process.stdout.write(renderMarkdown(report));
     else process.stdout.write(`${parsed.quiet ? "" : "\n"}${renderText(report, { color: parsed.color })}`);
 
     if (parsed.summaryFile !== null) appendFileSync(parsed.summaryFile, renderMarkdown(report));
+    if (parsed.sarifFile !== null) writeFileSync(parsed.sarifFile, renderSarif(report, sarifOptions));
 
     if (report.fatal !== null) return 2;
     if (failOn === "never") return 0;

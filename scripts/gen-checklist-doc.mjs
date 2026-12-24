@@ -1,0 +1,109 @@
+// Writes docs/careful-server.md from the checklist below. The sentences are
+// written by hand; the rule links, the basis labels and the spec links come
+// from the rules, so an item cannot cite a rule that does not exist or drift
+// from the reference the rule itself uses. Run after `npm run build`.
+import { writeFileSync } from "node:fs";
+import { rules } from "../dist/index.js";
+
+const SECTIONS = [
+  {
+    title: "The protocol",
+    items: [
+      ["Answer `server/discover`, and answer the `initialize` handshake too unless you have a reason not to. Clients from both eras are in use.", ["era/legacy-only", "era/modern-only"]],
+      ["Make the `server/discover` result complete: the versions you support, your capabilities, who you are.", ["discover/invalid-result", "discover/server-info-missing"]],
+      ["Refuse a protocol version you do not support with `-32022` and the list of versions you do.", ["protocol/unsupported-version-accepted", "era/initialize-rejection-unhelpful"]],
+      ["Put `resultType` on every result.", ["protocol/result-type-missing"]],
+      ["Put `ttlMs` and `cacheScope` on list and read results. Say `ttlMs: 0` if you mean it.", ["protocol/cache-hints-missing"]],
+      ["If you declare a capability, answer its list method.", ["protocol/list-failed"]],
+      ["Keep your own error codes out of the range the spec reserves.", ["protocol/reserved-error-code"]],
+    ],
+  },
+  {
+    title: "Tools as a model sees them",
+    items: [
+      ["Name tools with letters, digits, `_`, `-` and `.`, and never use a name twice.", ["tool/name-invalid", "tool/name-duplicate"]],
+      ["Write descriptions that say when to call the tool, not only what it does.", ["tool/description-missing", "tool/description-thin", "tool/description-no-usage-guidance"]],
+      ["Describe every parameter, including the nested ones.", ["tool/param-undescribed"]],
+      ["Set the behaviour hints. An unannotated tool is assumed to be destructive and open-world, and a careful client treats it that way.", ["tool/annotations-missing", "tool/destructive-by-default", "tool/annotations-contradictory", "tool/read-only-suspect"]],
+      ["Declare the limits your handler enforces: `maxLength`, `maxItems`. The model cannot see your handler.", ["tools/inputs-unbounded"]],
+      ["Give a tool with no parameters `additionalProperties: false`.", ["tool/no-params-open-schema"]],
+      ["Do not take credentials as tool arguments. Arguments go through the model and into transcripts.", ["tool/secret-argument"]],
+      ["Return `tools/list` in the same order every time, and keep it short enough to carry.", ["tools/order-unstable", "tools/too-many", "tools/context-cost"]],
+      ["Use `instructions` to say how the tools fit together.", ["server/instructions-missing"]],
+    ],
+  },
+  {
+    title: "Calls",
+    items: [
+      ["Validate arguments against your own schema. All of them, every call.", ["call/invalid-input-accepted", "tool/input-schema-invalid"]],
+      ["Report bad arguments as a tool result with `isError: true` and a sentence the model can act on. Keep protocol errors for protocol problems, such as a tool that does not exist.", ["call/validation-as-protocol-error", "call/unknown-tool-not-protocol-error", "call/error-without-message"]],
+      ["If you declare an output schema, conform to it, and send a text block alongside the structured content.", ["call/output-schema-violation", "call/structured-without-text", "call/json-as-text"]],
+      ["Answer `-32602` for a resource or a prompt that does not exist. An empty result is not a refusal.", ["resource/unknown-uri-not-error", "prompt/unknown-name-not-error"]],
+      ["Make sure what you list can be read.", ["resource/read-failed", "prompt/get-failed"]],
+    ],
+  },
+  {
+    title: "The transport",
+    items: [
+      ["On stdio, stdout is the protocol. Logs go to stderr.", ["stdio/stdout-noise"]],
+      ["Exit when stdin closes.", ["stdio/no-exit-on-eof"]],
+      ["On HTTP, check `Origin`. A local server that does not can be driven by any web page the user has open.", ["http/origin-not-validated"]],
+      ["Reject a request whose `Mcp-Method` or `Mcp-Name` header disagrees with its body.", ["http/header-mismatch-accepted", "tool/x-mcp-header-invalid"]],
+      ["Serve a remote endpoint over HTTPS.", ["http/plaintext"]],
+    ],
+  },
+];
+
+const BASIS = { "spec-must": "MUST", "spec-should": "SHOULD", spec: "spec", opinion: "opinion" };
+const RANK = ["spec-must", "spec-should", "spec", "opinion"];
+const byId = new Map(rules.map((rule) => [rule.id, rule]));
+const anchor = (id) => `rules.md#${id.replace(/[^a-z0-9-]/g, "")}`;
+const sectionName = (ref) => {
+  const url = new URL(ref);
+  const page = url.pathname.split("/").filter(Boolean).slice(-1)[0] ?? url.hostname;
+  return url.hash ? `${page}${decodeURIComponent(url.hash)}` : page;
+};
+
+const used = new Set();
+const lines = [
+  "# What a careful MCP server looks like",
+  "",
+  "<!-- Generated by scripts/gen-checklist-doc.mjs. Edit the script, not this file. -->",
+  "",
+  "The rules, turned around: not what I complain about, but what to do so that I have nothing to say. Each item links the rules that check it and the part of the spec it comes from. The label is the strongest basis among those rules: `MUST` and `SHOULD` are the spec's words, `spec` is a fact the spec states that I chose to care about, and `opinion` is mine.",
+  "",
+  "The spec links point at revision 2026-07-28. Some of these sentences are newer than the server you may be running; [the rules](rules.md) say which, and findings are labelled down accordingly.",
+  "",
+];
+for (const section of SECTIONS) {
+  lines.push(`## ${section.title}`, "");
+  for (const [text, ids] of section.items) {
+    const found = ids.map((id) => {
+      const rule = byId.get(id);
+      if (!rule) throw new Error(`checklist names a rule that does not exist: ${id}`);
+      used.add(id);
+      return rule;
+    });
+    const basis = RANK.find((rank) => found.some((rule) => rule.basis === rank));
+    const refs = [...new Set(found.map((rule) => rule.ref))];
+    lines.push(
+      `- [ ] **${text}** \`${BASIS[basis]}\``,
+      `  Rules: ${found.map((rule) => `[\`${rule.id}\`](${anchor(rule.id)})`).join(", ")}.`,
+      `  Spec: ${refs.map((ref) => `[${sectionName(ref)}](${ref})`).join(", ")}.`,
+    );
+  }
+  lines.push("");
+}
+const unused = rules.filter((rule) => !used.has(rule.id)).map((rule) => `[\`${rule.id}\`](${anchor(rule.id)})`);
+lines.push(
+  "## Then check it",
+  "",
+  "```sh",
+  "npx -y github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js",
+  "```",
+  "",
+  `Rules with no line above, because they are observations more than advice: ${unused.join(", ")}.`,
+  "",
+);
+writeFileSync("docs/careful-server.md", lines.join("\n"));
+console.log(`docs/careful-server.md: ${String(used.size)} of ${String(rules.length)} rules on the checklist.`);

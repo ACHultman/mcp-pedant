@@ -3,3 +3,7 @@ dist
 coverage
 *.tgz
 .DS_Store
+build/
+*.mcpb
+*.sarif
+/server.json

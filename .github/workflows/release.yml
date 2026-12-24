@@ -1,0 +1,69 @@
+name: Release
+
+# Runs when a GitHub Release is published for a vX.Y.Z tag.
+#   1. Refuses a tag that disagrees with package.json.
+#   2. Moves the major tag (v0, later v1) to the release, so
+#      `uses: ACHultman/mcp-pedant@v0` follows it.
+#   3. Builds the MCP Bundle and the registry's server.json for it, and
+#      attaches both to the release. Nothing is published to a registry.
+#   4. Uses the action from the moved tag, as another repository would.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: The tag is the version in package.json
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::$TAG is not a vX.Y.Z tag"; exit 1 ;; esac
+          test "v$(node -p "require('./package.json').version")" = "$TAG"
+      - run: npm ci
+      - run: npm run check
+      - name: Move the major tag
+        run: |
+          major="${TAG%%.*}"
+          git tag -f "$major" "$TAG^{commit}"
+          git push -f origin "refs/tags/$major"
+          echo "Moved $major to $(git rev-parse "$TAG^{commit}")" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the MCP Bundle and attach it
+        run: |
+          node scripts/build-mcpb.mjs "mcp-pedant-${TAG#v}.mcpb"
+          shasum -a 256 "mcp-pedant-${TAG#v}.mcpb" | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -fsSL --retry 3 -o server.schema.json https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json
+          node scripts/validate-json.mjs server.schema.json server.json
+          gh release upload "$TAG" "mcp-pedant-${TAG#v}.mcpb" server.json --clobber
+
+  # The action as another repository sees it: fetched by tag, no checkout of
+  # this repository, building itself on first use.
+  consumer:
+    needs: publish
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ACHultman/mcp-pedant@v0
+        with:
+          target: npx -y @modelcontextprotocol/server-sequential-thinking@2.2.2
+          fail-on: high

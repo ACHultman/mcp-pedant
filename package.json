@@ -1,6 +1,6 @@
 {
   "name": "mcp-pedant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A code review for your MCP server from someone who has actually read the spec. Connects as a real client, probes safely, grades the result.",
   "license": "MIT",
   "author": "Adam Hultman",
@@ -47,7 +47,9 @@
     "dogfood": "node scripts/dogfood.mjs",
     "self-audit": "node dist/cli.js --fail-on medium -- node dist/server-main.js",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run self-audit",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "docs:checklist": "node scripts/gen-checklist-doc.mjs",
+    "mcpb": "node scripts/build-mcpb.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
@@ -64,5 +66,6 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "mcpName": "io.github.ACHultman/mcp-pedant"
 }
