@@ -88,6 +88,18 @@ describe("stdio child processes", () => {
     expect(isAlive(pid)).toBe(false);
   });
 
+  test("whatever the server started is gone too, on every platform", async () => {
+    const wire = new StdioWire({ command: process.execPath, args: [RAW_SERVER, JSON.stringify({ ignoreEof: true, spawnGrandchild: true })] });
+    const outcome = await wire.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "t", version: "0" } }, { timeoutMs: 5000 });
+    expect(outcome.kind).toBe("result");
+    const grandchild = Number(/grandchild pid (\d+)/.exec(wire.stats().stderrTail.join("\n"))?.[1]);
+    expect(isAlive(grandchild)).toBe(true);
+    await wire.close();
+    // The kill is delivered synchronously; the process table may take a moment to agree.
+    for (let waited = 0; waited < 3000 && isAlive(grandchild); waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(isAlive(grandchild)).toBe(false);
+  });
+
   test("stdout noise is quoted in the finding", async () => {
     const { report } = await audit(stdioTarget({ stdoutNoise: true }), FAST);
     expect(report.findings[0]).toMatchObject({ id: "stdio/stdout-noise", severity: "high" });
