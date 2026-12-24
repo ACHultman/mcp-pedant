@@ -163,7 +163,7 @@ Everything it can read is judged by the code the CLI runs, so the same evidence 
 There is a composite action in this repository. Build your server first, then:
 
 ```yaml
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@v7
   with:
     node-version: 22
 - uses: ACHultman/mcp-pedant@v0
@@ -199,7 +199,7 @@ steps:
       fail-on: never
       sarif-file: mcp-pedant.sarif
       sarif-anchor: src/server.ts
-  - uses: github/codeql-action/upload-sarif@v3
+  - uses: github/codeql-action/upload-sarif@v4
     if: always()
     with:
       sarif_file: mcp-pedant.sarif
