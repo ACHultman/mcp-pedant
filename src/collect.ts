@@ -11,6 +11,7 @@ import {
   MODERN_VERSION,
   type EraName,
   type Evidence,
+  type FetchProbe,
   type HttpEvidence,
   type Json,
   type LegacyEra,
@@ -21,12 +22,12 @@ import {
 } from "./evidence.js";
 import { acceptsEmptyObject, buildInvalidArgs, requiredOf } from "./schema.js";
 import { HttpWire, type FetchLike } from "./wire/http.js";
-import { StdioWire } from "./wire/stdio.js";
+import { StdioWire, type InheritEnv } from "./wire/stdio.js";
 import { isRecord, type Outcome, type Wire } from "./wire/types.js";
 import { VERSION } from "./version.js";
 
 export type Target =
-  | { kind: "stdio"; command: string; args: string[]; env?: Record<string, string>; cwd?: string }
+  | { kind: "stdio"; command: string; args: string[]; env?: Record<string, string>; inheritEnv?: InheritEnv; cwd?: string }
   | { kind: "http"; url: string; headers?: Record<string, string>; fetch?: FetchLike };
 
 export interface CollectOptions {
@@ -52,7 +53,12 @@ const UNKNOWN_METHOD = "mcp-pedant/no-such-method";
 const UNKNOWN_TOOL = "mcp_pedant_no_such_tool";
 const BOGUS_VERSION = "1900-01-01";
 const HOSTILE_ORIGIN = "https://mcp-pedant.invalid";
+const UNKNOWN_RESOURCE = "mcp-pedant://no-such-resource";
+const UNKNOWN_PROMPT = "mcp_pedant_no_such_prompt";
 const MAX_PAGES = 20;
+/** Reads and gets are cheap and repeatable, but a server may list thousands. A few say what all would. */
+const MAX_RESOURCE_READS = 3;
+const MAX_PROMPT_GETS = 5;
 const PACKAGE_RUNNERS = new Set(["npx", "pnpx", "pnpm", "yarn", "bunx", "uvx", "uv", "pipx", "docker", "deno"]);
 
 interface Session {
@@ -288,6 +294,37 @@ async function probeTools(session: Session, tools: Json[], options: CollectOptio
   return probes;
 }
 
+/** Read the first few listed resources. `resources/read` changes nothing by definition. */
+async function probeResources(session: Session, resources: Json[], options: CollectOptions): Promise<FetchProbe[]> {
+  const probes: FetchProbe[] = [];
+  for (const resource of resources) {
+    const uri = resource["uri"];
+    if (typeof uri !== "string" || uri.length === 0 || probes.some((probe) => probe.subject === uri)) continue;
+    if (probes.length >= MAX_RESOURCE_READS) break;
+    options.onProgress?.(`reading ${uri}`);
+    probes.push({ subject: uri, outcome: await session.request("resources/read", { uri }, uri) });
+  }
+  return probes;
+}
+
+/** True when a prompt can be fetched without inventing an argument. */
+function needsNoArguments(prompt: Json): boolean {
+  const args = prompt["arguments"];
+  return !Array.isArray(args) || args.every((arg) => !isRecord(arg) || arg["required"] !== true);
+}
+
+async function probePrompts(session: Session, prompts: Json[], options: CollectOptions): Promise<FetchProbe[]> {
+  const probes: FetchProbe[] = [];
+  for (const prompt of prompts) {
+    const name = prompt["name"];
+    if (typeof name !== "string" || name.length === 0 || !needsNoArguments(prompt) || probes.some((probe) => probe.subject === name)) continue;
+    if (probes.length >= MAX_PROMPT_GETS) break;
+    options.onProgress?.(`getting prompt ${name}`);
+    probes.push({ subject: name, outcome: await session.request("prompts/get", { name }, name) });
+  }
+  return probes;
+}
+
 /** Connect, read the declared surface, and run the probes the level allows. */
 export async function collect(target: Target, overrides: Partial<CollectOptions> = {}): Promise<Evidence> {
   const options: CollectOptions = { ...DEFAULT_OPTIONS, ...overrides };
@@ -317,7 +354,7 @@ export async function collect(target: Target, overrides: Partial<CollectOptions>
     },
     toolOrderStable: null,
     eraDrift: null,
-    probes: { level: options.level, unknownMethod: null, unknownTool: null, unsupportedVersion: null, tools: {} },
+    probes: { level: options.level, unknownMethod: null, unknownTool: null, unsupportedVersion: null, tools: {}, resources: [], unknownResource: null, prompts: [], unknownPrompt: null },
     elapsedMs: 0,
   };
 
@@ -413,6 +450,14 @@ export async function collect(target: Target, overrides: Partial<CollectOptions>
       if (evidence.lists.tools.status === "ok") {
         evidence.probes.unknownTool = await primary.request("tools/call", { name: UNKNOWN_TOOL, arguments: {} }, UNKNOWN_TOOL);
         evidence.probes.tools = await probeTools(primary, tools, options, performance.now());
+      }
+      if (evidence.lists.resources.status === "ok") {
+        evidence.probes.resources = await probeResources(primary, evidence.lists.resources.items, options);
+        evidence.probes.unknownResource = await primary.request("resources/read", { uri: UNKNOWN_RESOURCE }, UNKNOWN_RESOURCE);
+      }
+      if (evidence.lists.prompts.status === "ok") {
+        evidence.probes.prompts = await probePrompts(primary, evidence.lists.prompts.items, options);
+        evidence.probes.unknownPrompt = await primary.request("prompts/get", { name: UNKNOWN_PROMPT }, UNKNOWN_PROMPT);
       }
     }
 

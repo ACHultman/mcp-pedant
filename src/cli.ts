@@ -19,8 +19,10 @@ Usage
   mcp-pedant [options] -- <command> [args...]   audit a stdio server
   mcp-pedant rules [--json]                     list every rule
 
-  Auditing a stdio server means running its command on this machine, with your
-  environment. Only point this at commands you would run yourself.
+  Auditing a stdio server means running its command on this machine, as you.
+  Only point this at commands you would run yourself. The command gets a short
+  list of environment variables (PATH, HOME and the like), not your whole
+  shell: see --pass-env.
 
 What it calls
   By default it lists everything, calls tools declared read-only (with no
@@ -45,11 +47,15 @@ Output
 Rules
   --disable <ids>   comma-separated rule ids; "tool/*" disables a category
   --config <file>   JSON with { "disable": [...], "severity": { "<id>": "low" },
-                    "failOn": "medium" } (default: ./mcp-pedant.config.json)
+                    "failOn": "medium", "passEnv": ["NAME"] or "all" }
+                    (default: ./mcp-pedant.config.json)
 
 Connection
   --header "K: V"   HTTP header for every request; repeatable
-  --env K=V         extra environment for the stdio command; repeatable
+  --env K=V         set a variable for the stdio command; repeatable
+  --pass-env <names>  also hand the command these variables from your
+                    environment, comma-separated; repeatable
+  --pass-all-env    hand the command your whole environment, secrets included
   --cwd <dir>       working directory for the stdio command
   --timeout <ms>    per-request deadline (default 10000)
   --startup-timeout <ms>  deadline for the first reply (default 30000)
@@ -72,6 +78,8 @@ interface Parsed {
   configPath: string | null;
   headers: Record<string, string>;
   env: Record<string, string>;
+  passEnv: string[];
+  passAllEnv: boolean;
   cwd: string | null;
   timeoutMs: number | null;
   startupTimeoutMs: number | null;
@@ -99,6 +107,8 @@ export function parseArgs(argv: string[]): Parsed {
     configPath: null,
     headers: {},
     env: {},
+    passEnv: [],
+    passAllEnv: false,
     cwd: null,
     timeoutMs: null,
     startupTimeoutMs: null,
@@ -186,6 +196,12 @@ export function parseArgs(argv: string[]): Parsed {
         parsed.env[pair.slice(0, equals)] = pair.slice(equals + 1);
         break;
       }
+      case "--pass-env":
+        parsed.passEnv.push(...value(arg).split(",").map((name) => name.trim()).filter(Boolean));
+        break;
+      case "--pass-all-env":
+        parsed.passAllEnv = true;
+        break;
       case "--cwd":
         parsed.cwd = value(arg);
         break;
@@ -206,6 +222,8 @@ export function parseArgs(argv: string[]): Parsed {
 
 interface FileConfig extends AuditConfig {
   failOn?: Severity | "never";
+  /** Names of environment variables to hand a stdio server, or "all". */
+  passEnv?: string[] | "all";
 }
 
 export function loadConfig(path: string | null): FileConfig {
@@ -235,6 +253,10 @@ export function loadConfig(path: string | null): FileConfig {
   }
   const failOn = raw["failOn"];
   if (typeof failOn === "string" && (failOn === "never" || isSeverity(failOn))) config.failOn = failOn;
+  const passEnv = raw["passEnv"];
+  if (passEnv === "all") config.passEnv = "all";
+  else if (Array.isArray(passEnv) && passEnv.every((name): name is string => typeof name === "string")) config.passEnv = passEnv;
+  else if (passEnv !== undefined) throw new UsageError(`${file}: "passEnv" must be a list of variable names or "all".`);
   return config;
 }
 
@@ -246,14 +268,17 @@ function checkDisabled(ids: string[]): void {
   }
 }
 
-function targetOf(parsed: Parsed): Target {
+function targetOf(parsed: Parsed, fileConfig: FileConfig = {}): Target {
   const [first, ...rest] = parsed.target;
   if (first === undefined) throw new UsageError("Nothing to audit. Give a URL, or a command after \"--\".");
   if (/^https?:\/\//i.test(first)) {
     if (rest.length > 0) throw new UsageError("A URL takes no further arguments.");
     return { kind: "http", url: first, headers: parsed.headers };
   }
-  return { kind: "stdio", command: first, args: rest, env: parsed.env, ...(parsed.cwd !== null ? { cwd: parsed.cwd } : {}) };
+  const all = parsed.passAllEnv || fileConfig.passEnv === "all";
+  const names = [...(Array.isArray(fileConfig.passEnv) ? fileConfig.passEnv : []), ...parsed.passEnv];
+  const inheritEnv = all ? ("all" as const) : names.length > 0 ? names : ("default" as const);
+  return { kind: "stdio", command: first, args: rest, env: parsed.env, inheritEnv, ...(parsed.cwd !== null ? { cwd: parsed.cwd } : {}) };
 }
 
 function printRules(json: boolean): void {
@@ -287,14 +312,19 @@ export async function main(argv: string[]): Promise<number> {
     const fileConfig = loadConfig(parsed.configPath);
     const disable = [...(fileConfig.disable ?? []), ...parsed.disable];
     checkDisabled(disable);
-    const target = targetOf(parsed);
+    const target = targetOf(parsed, fileConfig);
     const failOn = parsed.failOn ?? fileConfig.failOn ?? "high";
     const say = (message: string): void => {
       if (!parsed.quiet) process.stderr.write(`${message}\n`);
     };
 
     if (target.kind === "stdio") {
-      say(`Running \`${[target.command, ...target.args].join(" ")}\` on this machine. It gets your environment and can do anything you can.`);
+      const inherit = target.inheritEnv ?? "default";
+      const environment =
+        inherit === "all"
+          ? "It gets your whole environment, secrets included, because you asked for that."
+          : `It gets a short list of environment variables (PATH, HOME and the like)${inherit === "default" ? "" : `, plus ${inherit.join(", ")}`}, not your whole shell.`;
+      say(`Running \`${[target.command, ...target.args].join(" ")}\` on this machine. It can do anything you can. ${environment}`);
     }
     const { report, evidence } = await audit(target, {
       level: parsed.level,
