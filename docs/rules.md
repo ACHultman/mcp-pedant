@@ -376,7 +376,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 **Free-text and array inputs with no declared bounds.** Severity: low. My opinion. The rationale is the argument.
 
-Servers must validate tool input. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name says free text (`query`, `content`, `message` and the like), and report once per server: it is a habit, not a list of bugs.
+Servers must validate tool input. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name or description says free text (`query`, `content`, a description asking for a sentence), and report once per server: it is a habit, not a list of bugs.
 
 Fix: Declare `maxLength` on the strings and `maxItems` on the arrays, with the limits the handler already enforces.
 

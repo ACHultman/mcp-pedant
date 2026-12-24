@@ -104,12 +104,15 @@ const FREE_TEXT = new Set([
   "comment", "code", "script", "sql", "html", "markdown", "input", "data", "payload", "thought", "instructions", "document",
 ]);
 
+/** Or the parameter's own description says a person would write it. */
+const FREE_TEXT_DESCRIPTION = /\b(sentences?|paragraphs?|free[- ]?(text|form)|prose|plain text|markdown|full text|verbatim)\b/i;
+
 export function unboundedParameters(inputSchema: unknown): string[] {
   const out: string[] = [];
   for (const [name, schema] of Object.entries(propertiesOf(inputSchema))) {
     const types = typesOf(schema);
     if (types.length !== 1) continue;
-    const freeText = nameTokens(name).some((token) => FREE_TEXT.has(token));
+    const freeText = nameTokens(name).some((token) => FREE_TEXT.has(token)) || FREE_TEXT_DESCRIPTION.test(textOf(schema["description"]));
     if (types[0] === "string" && freeText && !BOUNDING_KEYWORDS.some((keyword) => keyword in schema)) out.push(name);
     else if (types[0] === "array" && !("maxItems" in schema)) out.push(name);
   }
@@ -370,7 +373,7 @@ export const toolRules: Rule[] = [
     severity: "low",
     basis: "opinion",
     title: "Free-text and array inputs with no declared bounds",
-    rationale: "Servers must validate tool input. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name says free text (`query`, `content`, `message` and the like), and report once per server: it is a habit, not a list of bugs.",
+    rationale: "Servers must validate tool input. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name or description says free text (`query`, `content`, a description asking for a sentence), and report once per server: it is a habit, not a list of bugs.",
     ref: `${TOOLS}#security-considerations`,
     fix: "Declare `maxLength` on the strings and `maxItems` on the arrays, with the limits the handler already enforces.",
     check: (evidence) => {

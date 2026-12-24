@@ -61,6 +61,9 @@ describe("unboundedParameters", () => {
   test("free-text strings and arrays without a limit", () => {
     expect(unboundedParameters(schema({ query: { type: "string" }, file_content: { type: "string" }, tags: { type: "array" } }))).toEqual(["query", "file_content", "tags"]);
   });
+  test("a string whose description asks for prose counts as free text", () => {
+    expect(unboundedParameters(schema({ claim: { type: "string", description: "The forecast as one falsifiable sentence." }, slug: { type: "string", description: "Short identifier." } }))).toEqual(["claim"]);
+  });
   test("identifiers, paths, bounded strings and union types are left alone", () => {
     const quiet = { path: { type: "string" }, timezone: { type: "string" }, id: { type: "string" }, query: { type: "string", maxLength: 200 }, mode: { type: "string", enum: ["a"] }, flag: { type: ["boolean", "string"] }, tags: { type: "array", maxItems: 5 } };
     expect(unboundedParameters(schema(quiet))).toEqual([]);
