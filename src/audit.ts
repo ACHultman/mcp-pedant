@@ -55,6 +55,7 @@ export function judge(evidence: Evidence, config: AuditConfig = {}): Finding[] {
     for (const hit of rule.check(evidence)) {
       findings.push({
         ...meta,
+        basis: hit.basis ?? rule.basis,
         severity: config.severity?.[rule.id] ?? hit.severity ?? rule.severity,
         subject: hit.subject ?? null,
         message: hit.message,

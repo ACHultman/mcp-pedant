@@ -2,7 +2,7 @@ import { SERVER_INFO_META_KEY, specTypeSchemas } from "@modelcontextprotocol/cli
 import { LEGACY_VERSION, MODERN_VERSION, type Evidence, type Json, type ListEvidence } from "../evidence.js";
 import { isRecord, type Outcome } from "../wire/types.js";
 import { isComplete } from "./behaviour.js";
-import { listNames, plural, SDK_DOCS, SPEC, type Hit, type Rule } from "./types.js";
+import { listNames, plural, predates, SDK_DOCS, SPEC, type Hit, type Rule } from "./types.js";
 
 const VERSIONING = `${SPEC}/basic/versioning`;
 
@@ -113,6 +113,12 @@ export const protocolRules: Rule[] = [
     title: "Rejects `initialize` without naming the versions it supports",
     rationale: "A modern-only server should name its supported versions in any error it returns to `initialize`. For a legacy client that message is the only diagnostic it will ever show a user.",
     ref: `${VERSIONING}#backward-compatibility-with-initialization-based-versions`,
+    cites: [
+      {
+        quote: "A server that supports only modern versions SHOULD name the protocol versions it supports in any error it returns to an initialize request, on any transport: legacy clients have no fall-forward mechanism, and this message may be the only diagnostic they can surface to users.",
+        url: VERSIONING,
+      },
+    ],
     fix: "Answer `initialize` with an error that lists the supported protocol versions, for example the UnsupportedProtocolVersionError shape.",
     check: (evidence) => {
       const outcome = evidence.eras.legacy.outcome;
@@ -157,13 +163,18 @@ export const protocolRules: Rule[] = [
     severity: "high",
     basis: "spec-must",
     title: "`server/discover` result is malformed",
-    rationale: "`server/discover` is mandatory and is how a client learns which versions and capabilities it may use. A result the official client cannot parse is a failed connection.",
+    rationale: "`server/discover` is mandatory and is how a client learns which versions and capabilities it may use. The schema makes `supportedVersions` and `capabilities` required fields of its result. An empty `supportedVersions` passes the schema and tells the client nothing, so that case is reported on my authority, not the spec's.",
     ref: `${SPEC}/server/discover`,
+    cites: [
+      { quote: "server/discover lets a client query a server's supported protocol versions, capabilities, and identity before sending any other requests. Servers MUST implement it.", url: `${SPEC}/server/discover` },
+      { quote: "This specification defines the authoritative protocol requirements, based on the TypeScript schema in schema.ts.", url: SPEC },
+    ],
     fix: "Return `supportedVersions`, `capabilities`, `resultType`, `ttlMs` and `cacheScope`.",
     check: (evidence) => {
       const outcome = evidence.eras.modern.outcome;
       if (evidence.eras.modern.status !== "supported" || outcome?.kind !== "result") return [];
-      if (evidence.eras.modern.supportedVersions.length === 0) return [{ message: "`supportedVersions` is missing or empty." }];
+      if (!Array.isArray(outcome.result["supportedVersions"])) return [{ message: "`supportedVersions` is missing." }];
+      if (evidence.eras.modern.supportedVersions.length === 0) return [{ message: "`supportedVersions` is empty, so there is no version a client could choose.", basis: "spec" }];
       if (!isRecord(outcome.result["capabilities"])) return [{ message: "`capabilities` is missing." }];
       return [];
     },
@@ -175,6 +186,7 @@ export const protocolRules: Rule[] = [
     title: "Server does not identify itself",
     rationale: "Servers should put their name and version in `_meta` on results. It is what shows up in a host's server list and in every bug report about you.",
     ref: `${SPEC}/server/discover#discoverresult`,
+    cites: [{ quote: "_meta['io.modelcontextprotocol/serverInfo']: Name and version of the server software. Servers SHOULD include this field.", url: `${SPEC}/server/discover` }],
     fix: "Give the server a real `name` and `version`; the SDK attaches them for you.",
     check: (evidence) => {
       const outcome = evidence.eras.modern.outcome;
@@ -192,7 +204,8 @@ export const protocolRules: Rule[] = [
     basis: "spec-must",
     title: "Results omit `resultType`",
     rationale: `Every ${MODERN_VERSION} result carries a required \`resultType\`. Clients only excuse its absence for servers of earlier revisions, which this one claims not to be.`,
-    ref: `${SPEC}/changelog`,
+    ref: `${SPEC}/basic#result-responses`,
+    cites: [{ quote: "The result MUST include a resultType field to indicate the type of the result.", url: `${SPEC}/basic` }],
     fix: 'Add `resultType: "complete"` to ordinary results.',
     check: (evidence) => {
       if (evidence.primary !== "modern") return [];
@@ -206,11 +219,16 @@ export const protocolRules: Rule[] = [
     basis: "spec-must",
     title: "Cacheable results carry no caching hints",
     rationale: "`server/discover` and the list results must include `ttlMs` (>= 0) and `cacheScope`. Without them a client either refetches every time or guesses.",
-    ref: `${SPEC}/server/utilities/caching`,
+    ref: `${SPEC}/server/utilities/caching#cacheable-results`,
+    cites: [
+      { quote: "Servers MUST include caching hints on results with resultType: \"complete\" returned by the following operations:", url: `${SPEC}/server/utilities/caching` },
+      { quote: "Servers MUST provide a ttlMs value that is >= 0.", url: `${SPEC}/server/utilities/caching` },
+    ],
     fix: 'Return `ttlMs` and `cacheScope` ("public" or "private") on discover and list results.',
     check: (evidence) => {
       if (evidence.primary !== "modern") return [];
-      const cacheable = observedResults(evidence).filter(({ label }) => !label.startsWith("tools/call"));
+      // Only complete results carry hints; an `input_required` reply is not cacheable.
+      const cacheable = observedResults(evidence).filter(({ label, result }) => !label.startsWith("tools/call") && isComplete(result));
       const bad = unique(
         cacheable
           .filter(({ result }) => {
@@ -225,9 +243,9 @@ export const protocolRules: Rule[] = [
   {
     id: "protocol/invalid-result",
     severity: "high",
-    basis: "spec-must",
+    basis: "spec",
     title: "A result does not match the protocol schema",
-    rationale: "Checked against the official TypeScript SDK's own wire schemas. If these reject a result, so does every client built on that SDK.",
+    rationale: "Checked against the official TypeScript SDK's own wire schemas. If these reject a result, so does every client built on that SDK. The spec calls its schema the source of truth; the verdict here is the SDK's reading of that schema, not a sentence I can quote, so the basis is `spec` and not `spec: MUST`.",
     ref: `${SPEC}/schema`,
     fix: "Return results in the shape the schema defines. The message names the first field that is wrong.",
     check: (evidence) => {
@@ -265,8 +283,13 @@ export const protocolRules: Rule[] = [
     severity: "high",
     basis: "spec-must",
     title: "Declared capability does not answer",
-    rationale: "A server that declares a capability must respond to its list request. This one advertised the feature and then failed the first question about it.",
+    rationale: "A server that declares a capability must respond to its list request. This one advertised the feature and then failed the first question about it. The MUST was written into 2026-07-28 for tools, prompts and resources. For a server that speaks only an earlier revision, and for `resources/templates/list`, the finding stands on the declared capability alone and is labelled `spec`.",
     ref: `${SPEC}/server/tools#capabilities`,
+    cites: [
+      { quote: "Servers that declare the tools capability MUST respond to tools/list requests with the set of tools currently available to the requesting client.", url: `${SPEC}/server/tools` },
+      { quote: "Servers that declare the prompts capability MUST respond to prompts/list requests with the set of prompts currently available to the requesting client.", url: `${SPEC}/server/prompts` },
+      { quote: "Servers that declare the resources capability MUST respond to resources/list requests with the set of resources currently available to the requesting client.", url: `${SPEC}/server/resources` },
+    ],
     fix: "Implement the list method, or stop declaring the capability.",
     check: (evidence) => {
       const hits: Hit[] = [];
@@ -274,7 +297,8 @@ export const protocolRules: Rule[] = [
         if (list.status !== "error" || !list.outcome) continue;
         // Templates are optional under the resources capability.
         if (label === "resources/templates/list" && list.outcome.kind === "error" && list.outcome.error.code === -32601) continue;
-        hits.push({ subject: label, message: `Got ${describeOutcome(list.outcome)}.` });
+        const quoted = label !== "resources/templates/list" && !predates(evidence, MODERN_VERSION);
+        hits.push({ subject: label, message: `Got ${describeOutcome(list.outcome)}.`, ...(quoted ? {} : { basis: "spec" as const }) });
       }
       return hits;
     },
@@ -286,6 +310,16 @@ export const protocolRules: Rule[] = [
     title: "Unsupported protocol version is not rejected properly",
     rationale: "A request for a version the server does not implement must get UnsupportedProtocolVersionError (-32022) with `data.supported`. That list is how a client recovers; without it, version skew is a dead end.",
     ref: `${VERSIONING}#protocol-version-negotiation`,
+    cites: [
+      {
+        quote: "If the server does not implement the requested version (whether the version is unknown to the server, or is a known version the server has chosen not to support), it MUST respond with an UnsupportedProtocolVersionError listing the versions it does support:",
+        url: VERSIONING,
+      },
+      {
+        quote: "it MUST respond with 400 Bad Request and an UnsupportedProtocolVersionError listing its supported versions.",
+        url: `${SPEC}/basic/transports/streamable-http`,
+      },
+    ],
     fix: "Reject unknown versions with code -32022 and `data: { supported: [...], requested }`. On HTTP the status must be 400.",
     check: (evidence) => {
       const outcome = evidence.probes.unsupportedVersion;
@@ -303,6 +337,12 @@ export const protocolRules: Rule[] = [
     title: "Unknown method is not answered with -32601",
     rationale: "JSON-RPC reserves -32601 for a method that does not exist, and clients use it to tell an old server from a broken one. Modern Streamable HTTP also requires status 404.",
     ref: `${SPEC}/basic/transports/streamable-http#protocol-version-header`,
+    cites: [
+      {
+        quote: "If the server does not implement the requested RPC method, it MUST respond with 404 Not Found and a JSON-RPC error with code -32601 (Method not found).",
+        url: `${SPEC}/basic/transports/streamable-http`,
+      },
+    ],
     fix: "Return `-32601 Method not found` for methods you do not implement.",
     check: (evidence) => {
       const outcome = evidence.probes.unknownMethod;
@@ -319,14 +359,23 @@ export const protocolRules: Rule[] = [
     severity: "medium",
     basis: "spec-must",
     title: "Uses an error code reserved by the specification",
-    rationale: "-32020 to -32099 belong to the MCP specification, and only -32020, -32021 and -32022 are defined. Clients are entitled to act on those meanings. Codes retired by earlier revisions must not be emitted either.",
+    rationale: "-32020 to -32099 belong to the MCP specification, and only -32020, -32021 and -32022 are defined. Clients are entitled to act on those meanings. Codes retired by earlier revisions must not be emitted either. The reservation was made in 2026-07-28. A server that speaks only an earlier revision is not bound by it, so there the finding is low and labelled `spec`: the collision is real, the MUST is not theirs.",
     ref: `${SPEC}/basic#error-codes`,
+    cites: [
+      {
+        quote: "Implementations MUST NOT emit any code from this sub-range that is not defined by this specification and MUST use defined codes only with their specified meanings.",
+        url: `${SPEC}/basic`,
+      },
+      { quote: "Codes defined by earlier protocol versions remain reserved and will not be reused. Implementations of this protocol version MUST NOT emit these codes:", url: `${SPEC}/basic` },
+    ],
     fix: "Use a standard JSON-RPC code, or allocate application codes outside -32768 to -32000.",
     check: (evidence) => {
       const defined = new Set([-32020, -32021, -32022]);
       const retired = new Set(evidence.primary === "modern" ? [-32002, -32042] : []);
       const bad = observedErrors(evidence).filter(({ code }) => (code <= -32020 && code >= -32099 && !defined.has(code) && !(evidence.primary === "legacy" && code === -32042)) || retired.has(code));
-      return bad.length > 0 ? [{ message: `${plural(bad.length, "reply", "replies")}: ${unique(bad.map(({ label, code }) => `${String(code)} for ${label}`)).join("; ")}.` }] : [];
+      if (bad.length === 0) return [];
+      const message = `${plural(bad.length, "reply", "replies")}: ${unique(bad.map(({ label, code }) => `${String(code)} for ${label}`)).join("; ")}.`;
+      return evidence.primary === "legacy" ? [{ message: `${message} This server speaks a revision older than the reservation.`, severity: "low", basis: "spec" }] : [{ message }];
     },
   },
   {

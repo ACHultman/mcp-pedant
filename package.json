@@ -43,6 +43,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "docs:rules": "node scripts/gen-rules-doc.mjs",
+    "check:refs": "node scripts/check-refs.mjs",
     "self-audit": "node dist/cli.js --fail-on medium -- node dist/server-main.js",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run self-audit",
     "prepare": "npm run build"

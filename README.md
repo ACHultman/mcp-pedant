@@ -167,6 +167,8 @@ Three other probes are always sent unless `--static`: a call to a tool that does
 
 53 rules. Each has a stable id, a severity, and a basis: `spec: MUST`, `spec: SHOULD`, `spec` (the spec states the fact, such as a default; that it deserves a finding is my call), or `opinion`. Opinions are labelled in every report, and the rationale is the argument. Full text with references is in [docs/rules.md](docs/rules.md), which is generated from the code.
 
+Every `spec: MUST` and `spec: SHOULD` rule quotes the sentence it relies on. A script fetches the cited pages and fails if a quote has gone. A finding is labelled down when the server only speaks a revision older than the sentence: a 2025-06-18 server is not told that 2026-07-28 said MUST.
+
 **Protocol eras.** The 2026-07-28 revision removed the `initialize` handshake. Servers now come in three kinds.
 
 | Rule | Severity | In one line |
@@ -258,7 +260,6 @@ There is at most one remark at the bottom of a report. It is chosen by the outco
 - **Authorization.** It sends the headers you give it. It does not test your OAuth flow.
 - **Anything it would have to change state to see.** Tools that are not read-only are never called with valid arguments, so their results are never compared with their output schemas.
 - **`resources/read`, `prompts/get`, subscriptions, sampling, elicitation.** Listed and described, not exercised.
-- **Nested parameters.** Descriptions and bounds are checked on top-level properties only.
 - **The old HTTP+SSE transport, and Windows.** Not tested, so not claimed.
 - **Description quality in any deep sense.** The "when to call it" rule looks for the phrasing of guidance. It cannot tell good guidance from bad. A model can. I chose not to use one.
 

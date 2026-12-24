@@ -3,6 +3,8 @@
 Generated from `src/rules` by `npm run docs:rules`. Do not edit by hand.
 
 Rule ids are stable: they are what `--disable` and the config file refer to.
+A rule whose basis is the spec's MUST or SHOULD quotes the sentence it relies on. `npm run check:refs` fetches each cited page and fails if a quote is no longer there, or if a reference has gone dead.
+A finding can carry a weaker basis than its rule when the server speaks only a revision that predates the sentence. The rule's text says when.
 Severity sets the cost to the grade: high 15 points, medium 7, low 3, info 0.
 A rule costs its full weight once, a third of it for each further hit, and never more than double.
 
@@ -17,7 +19,7 @@ A rule costs its full weight once, a third of it for each further hit, and never
 | [`discover/server-info-missing`](#discoverserver-info-missing) | low | spec-should |
 | [`protocol/result-type-missing`](#protocolresult-type-missing) | medium | spec-must |
 | [`protocol/cache-hints-missing`](#protocolcache-hints-missing) | medium | spec-must |
-| [`protocol/invalid-result`](#protocolinvalid-result) | high | spec-must |
+| [`protocol/invalid-result`](#protocolinvalid-result) | high | spec |
 | [`protocol/list-failed`](#protocollist-failed) | high | spec-must |
 | [`protocol/unsupported-version-accepted`](#protocolunsupported-version-accepted) | medium | spec-must |
 | [`protocol/unknown-method`](#protocolunknown-method) | low | spec |
@@ -88,6 +90,10 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/versi
 
 A modern-only server should name its supported versions in any error it returns to `initialize`. For a legacy client that message is the only diagnostic it will ever show a user.
 
+> A server that supports only modern versions SHOULD name the protocol versions it supports in any error it returns to an initialize request, on any transport: legacy clients have no fall-forward mechanism, and this message may be the only diagnostic they can surface to users.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning>
+
 Fix: Answer `initialize` with an error that lists the supported protocol versions, for example the UnsupportedProtocolVersionError shape.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning#backward-compatibility-with-initialization-based-versions>
@@ -116,7 +122,15 @@ Reference: <https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions>
 
 **`server/discover` result is malformed.** Severity: high. The spec says MUST.
 
-`server/discover` is mandatory and is how a client learns which versions and capabilities it may use. A result the official client cannot parse is a failed connection.
+`server/discover` is mandatory and is how a client learns which versions and capabilities it may use. The schema makes `supportedVersions` and `capabilities` required fields of its result. An empty `supportedVersions` passes the schema and tells the client nothing, so that case is reported on my authority, not the spec's.
+
+> server/discover lets a client query a server's supported protocol versions, capabilities, and identity before sending any other requests. Servers MUST implement it.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/discover>
+
+> This specification defines the authoritative protocol requirements, based on the TypeScript schema in schema.ts.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28>
 
 Fix: Return `supportedVersions`, `capabilities`, `resultType`, `ttlMs` and `cacheScope`.
 
@@ -128,6 +142,10 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/disc
 
 Servers should put their name and version in `_meta` on results. It is what shows up in a host's server list and in every bug report about you.
 
+> _meta['io.modelcontextprotocol/serverInfo']: Name and version of the server software. Servers SHOULD include this field.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/discover>
+
 Fix: Give the server a real `name` and `version`; the SDK attaches them for you.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/discover#discoverresult>
@@ -138,9 +156,13 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/disc
 
 Every 2026-07-28 result carries a required `resultType`. Clients only excuse its absence for servers of earlier revisions, which this one claims not to be.
 
+> The result MUST include a resultType field to indicate the type of the result.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic>
+
 Fix: Add `resultType: "complete"` to ordinary results.
 
-Reference: <https://modelcontextprotocol.io/specification/2026-07-28/changelog>
+Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic#result-responses>
 
 ## protocol/cache-hints-missing
 
@@ -148,15 +170,23 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/changelog>
 
 `server/discover` and the list results must include `ttlMs` (>= 0) and `cacheScope`. Without them a client either refetches every time or guesses.
 
+> Servers MUST include caching hints on results with resultType: "complete" returned by the following operations:
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching>
+
+> Servers MUST provide a ttlMs value that is >= 0.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching>
+
 Fix: Return `ttlMs` and `cacheScope` ("public" or "private") on discover and list results.
 
-Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching>
+Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching#cacheable-results>
 
 ## protocol/invalid-result
 
-**A result does not match the protocol schema.** Severity: high. The spec says MUST.
+**A result does not match the protocol schema.** Severity: high. The spec states the fact; that it deserves a finding is my call.
 
-Checked against the official TypeScript SDK's own wire schemas. If these reject a result, so does every client built on that SDK.
+Checked against the official TypeScript SDK's own wire schemas. If these reject a result, so does every client built on that SDK. The spec calls its schema the source of truth; the verdict here is the SDK's reading of that schema, not a sentence I can quote, so the basis is `spec` and not `spec: MUST`.
 
 Fix: Return results in the shape the schema defines. The message names the first field that is wrong.
 
@@ -166,7 +196,19 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/schema>
 
 **Declared capability does not answer.** Severity: high. The spec says MUST.
 
-A server that declares a capability must respond to its list request. This one advertised the feature and then failed the first question about it.
+A server that declares a capability must respond to its list request. This one advertised the feature and then failed the first question about it. The MUST was written into 2026-07-28 for tools, prompts and resources. For a server that speaks only an earlier revision, and for `resources/templates/list`, the finding stands on the declared capability alone and is labelled `spec`.
+
+> Servers that declare the tools capability MUST respond to tools/list requests with the set of tools currently available to the requesting client.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
+> Servers that declare the prompts capability MUST respond to prompts/list requests with the set of prompts currently available to the requesting client.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/prompts>
+
+> Servers that declare the resources capability MUST respond to resources/list requests with the set of resources currently available to the requesting client.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/resources>
 
 Fix: Implement the list method, or stop declaring the capability.
 
@@ -178,6 +220,14 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 A request for a version the server does not implement must get UnsupportedProtocolVersionError (-32022) with `data.supported`. That list is how a client recovers; without it, version skew is a dead end.
 
+> If the server does not implement the requested version (whether the version is unknown to the server, or is a known version the server has chosen not to support), it MUST respond with an UnsupportedProtocolVersionError listing the versions it does support:
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning>
+
+> it MUST respond with 400 Bad Request and an UnsupportedProtocolVersionError listing its supported versions.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http>
+
 Fix: Reject unknown versions with code -32022 and `data: { supported: [...], requested }`. On HTTP the status must be 400.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning#protocol-version-negotiation>
@@ -188,6 +238,10 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/versi
 
 JSON-RPC reserves -32601 for a method that does not exist, and clients use it to tell an old server from a broken one. Modern Streamable HTTP also requires status 404.
 
+> If the server does not implement the requested RPC method, it MUST respond with 404 Not Found and a JSON-RPC error with code -32601 (Method not found).
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http>
+
 Fix: Return `-32601 Method not found` for methods you do not implement.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#protocol-version-header>
@@ -196,7 +250,15 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/trans
 
 **Uses an error code reserved by the specification.** Severity: medium. The spec says MUST.
 
--32020 to -32099 belong to the MCP specification, and only -32020, -32021 and -32022 are defined. Clients are entitled to act on those meanings. Codes retired by earlier revisions must not be emitted either.
+-32020 to -32099 belong to the MCP specification, and only -32020, -32021 and -32022 are defined. Clients are entitled to act on those meanings. Codes retired by earlier revisions must not be emitted either. The reservation was made in 2026-07-28. A server that speaks only an earlier revision is not bound by it, so there the finding is low and labelled `spec`: the collision is real, the MUST is not theirs.
+
+> Implementations MUST NOT emit any code from this sub-range that is not defined by this specification and MUST use defined codes only with their specified meanings.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic>
+
+> Codes defined by earlier protocol versions remain reserved and will not be reused. Implementations of this protocol version MUST NOT emit these codes:
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic>
 
 Fix: Use a standard JSON-RPC code, or allocate application codes outside -32768 to -32000.
 
@@ -236,7 +298,15 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/reso
 
 **Tool name outside the recommended character set.** Severity: medium. The spec says SHOULD.
 
-Names should be 1 to 128 characters from A-Z, a-z, 0-9, underscore, hyphen and dot. Hosts build identifiers and HTTP headers out of them.
+Names should be 1 to 128 characters from A-Z, a-z, 0-9, underscore, hyphen and dot. Hosts build identifiers and HTTP headers out of them. The guidance dates from 2025-11-25; on a server that speaks only an older revision this is labelled opinion.
+
+> Tool names SHOULD be between 1 and 128 characters in length (inclusive).
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
+> The following SHOULD be the only allowed characters: uppercase and lowercase ASCII letters (A-Z, a-z), digits (0-9), underscore (_), hyphen (-), and dot (.)
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
 
 Fix: Rename the tool using only letters, digits, `_`, `-` and `.`.
 
@@ -247,6 +317,10 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 **Two tools share a name.** Severity: high. The spec says SHOULD.
 
 The name is the only thing `tools/call` has to go on. With a duplicate, one of the two can never be called.
+
+> Tool names SHOULD be unique within a server.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
 
 Fix: Give every tool a unique name.
 
@@ -296,7 +370,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/schema#tool
 
 **Parameters without descriptions.** Severity: low. My opinion. The rationale is the argument.
 
-A property's `description` is the only documentation the model gets for that argument. The SDK docs say as much.
+A property's `description` is the only documentation the model gets for that argument. The SDK docs say as much. Nested properties count: the model writes `edits[].newText` with the same care, or lack of it, as `path`.
 
 Fix: Describe each parameter: format, units, an example. With Zod, `.describe()` carries through to the schema.
 
@@ -356,7 +430,15 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 **Input schema is not a valid JSON Schema object.** Severity: high. The spec says MUST.
 
-`inputSchema` must be a valid JSON Schema with `type: "object"`. Clients that validate arguments will refuse the tool, and the ones that do not will send it anything.
+`inputSchema` must be a valid JSON Schema, and the `Tool` type in the schema fixes its `type` to `"object"`. Clients that validate arguments will refuse the tool, and the ones that do not will send it anything.
+
+> MUST be a valid JSON Schema object (not null)
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
+> Schemas MUST be valid according to their declared or default dialect
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic>
 
 Fix: Make `inputSchema` a valid schema with `"type": "object"`. For no parameters: `{ "type": "object", "additionalProperties": false }`.
 
@@ -376,7 +458,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 **Free-text and array inputs with no declared bounds.** Severity: low. My opinion. The rationale is the argument.
 
-Servers must validate tool input. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name or description says free text (`query`, `content`, a description asking for a sentence), and report once per server: it is a habit, not a list of bugs.
+The spec says servers must validate tool input; it does not say the limits have to be declared, and that part is mine. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name or description says free text (`query`, `content`, a description asking for a sentence), at any depth the schema nests them, and report once per server: it is a habit, not a list of bugs.
 
 Fix: Declare `maxLength` on the strings and `maxItems` on the arrays, with the limits the handler already enforces.
 
@@ -396,7 +478,27 @@ Reference: <https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/s
 
 **`x-mcp-header` annotation breaks its constraints.** Severity: medium. The spec says MUST.
 
-Clients on Streamable HTTP must reject a tool whose `x-mcp-header` is malformed. The tool disappears from `tools/list` for them and nobody is told why.
+Clients on Streamable HTTP must reject a tool whose `x-mcp-header` is malformed. The tool disappears from `tools/list` for them and nobody is told why. Mirroring a credential into a header is a SHOULD NOT, and is reported as low on that basis when it is the only problem.
+
+> MUST match HTTP field-name token syntax (1*tchar, RFC 9110 Section 5.1)
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
+> MUST be case-insensitively unique among all x-mcp-header values in the inputSchema
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
+> MUST only be applied to parameters with primitive types (integer, string, boolean). Parameters with type number are not permitted.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
+> Clients using the Streamable HTTP transport MUST reject tool definitions where any x-mcp-header value violates these constraints.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
+> Server developers SHOULD NOT mark sensitive parameters (passwords, API keys, tokens, PII) with x-mcp-header, as header values are visible to network intermediaries.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
 
 Fix: Use a unique, valid header token on a string, integer or boolean property reachable only through `properties`.
 
@@ -408,6 +510,10 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 For a tool with no parameters the spec recommends `additionalProperties: false`, so arguments sent by mistake are rejected instead of ignored.
 
+> { "type": "object", "additionalProperties": false } - Recommended: explicitly accepts only empty objects
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
 Fix: Use `{ "type": "object", "additionalProperties": false }`.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tools#tool>
@@ -416,7 +522,11 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 **`tools/list` order changes between calls.** Severity: low. The spec says SHOULD.
 
-Servers should return tools in a deterministic order. Tool definitions sit at the front of the model's context, and a reshuffle invalidates the prompt cache for everything after them.
+Servers should return tools in a deterministic order. Tool definitions sit at the front of the model's context, and a reshuffle invalidates the prompt cache for everything after them. The sentence was added in 2026-07-28; on a server that speaks only an older revision the argument is the same and the label is opinion.
+
+> Servers SHOULD return tools in a deterministic order (i.e., the same ordering across requests when the underlying set of tools has not changed).
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
 
 Fix: Sort the list, or keep registration order stable.
 
@@ -448,6 +558,10 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 The spec files an unknown tool under protocol errors: a JSON-RPC error, as in its -32602 example. A result, even with `isError`, tells the client the call was dispatched.
 
+> Protocol Errors indicate issues with the request structure itself that models are less likely to be able to fix:
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
 Fix: Return a JSON-RPC error (-32602) when the tool name is not registered.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tools#error-handling>
@@ -456,7 +570,15 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 **Invalid arguments rejected with a protocol error.** Severity: medium. The spec states the fact; that it deserves a finding is my call.
 
-Input validation failures are tool execution errors: a result with `isError: true` and a message the model can act on. A JSON-RPC error goes to the host, and the model never learns what it got wrong.
+Input validation failures are tool execution errors: a result with `isError: true` and a message the model can act on. A JSON-RPC error goes to the host, and the model never learns what it got wrong. The spec has said so since 2025-11-25. Before that it listed "invalid arguments" under protocol errors, so a server that negotiated an older revision gets this as a low opinion.
+
+> Tool Execution Errors contain actionable feedback that language models can use to self-correct and retry with adjusted parameters:
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
+> Input validation errors (e.g., date in wrong format, value out of range)
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
 
 Fix: Return `{ isError: true, content: [{ type: "text", text: "what was wrong and what would be right" }] }`.
 
@@ -466,7 +588,11 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 **Arguments the schema forbids were accepted.** Severity: medium. The spec says MUST.
 
-Servers must validate all tool inputs. The arguments I sent fail the tool's own `inputSchema`, and the call succeeded anyway.
+Servers must validate all tool inputs. The arguments I sent fail the tool's own `inputSchema`, and the call succeeded anyway. The spec's sentence is a four-word list item and does not name the schema; I read "validate" as at least "against what you published". An extra property that a schema forbids and a handler ignores is reported as low and `spec`: nothing wrong was acted on.
+
+> Servers MUST: Validate all tool inputs
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
 
 Fix: Validate arguments against the declared schema before the handler runs. The SDK does this when the tool is registered with a schema.
 
@@ -498,6 +624,10 @@ Reference: <https://ts.sdk.modelcontextprotocol.io/v2/servers/errors>
 
 A tool with an `outputSchema` must return structured results that conform to it. Clients validate; a mismatch is a failed call on their side.
 
+> Servers MUST provide structured results that conform to this schema.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
+
 Fix: Return `structuredContent` that validates against `outputSchema`, or correct the schema.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tools#output-schema>
@@ -507,6 +637,10 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 **Structured content with no text fallback.** Severity: low. The spec says SHOULD.
 
 For backwards compatibility a tool that returns `structuredContent` should also return the serialized JSON in a text block. Clients that predate structured output show the user nothing otherwise.
+
+> For backwards compatibility, a tool that returns structured content SHOULD also return the serialized JSON in a TextContent block.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/tools>
 
 Fix: Add a text block containing the JSON, or a readable summary of it.
 
@@ -538,6 +672,10 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/util
 
 On stdio, stdout is the protocol channel and nothing else may be written to it. One stray log line is a parse error in a strict client and a mystery in a lenient one.
 
+> The server MUST NOT write anything to its stdout that is not a valid MCP message.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio>
+
 Fix: Send logs to stderr. In Node that is `console.error`; `console.log` is the usual culprit.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio>
@@ -546,7 +684,11 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/trans
 
 **Does not exit when stdin closes.** Severity: low. The spec says SHOULD.
 
-Closing stdin is the transport's shutdown signal and the only portable one. A server that ignores it has to be killed, and anything it was flushing is lost.
+Closing stdin is the transport's shutdown signal and the only portable one. A server that ignores it has to be killed, and anything it was flushing is lost. The SHOULD on servers is new in 2026-07-28. Earlier revisions only told the client to close stdin and wait, so for a server that speaks only those the label is `spec`.
+
+> Servers SHOULD exit promptly when their standard input is closed or reads return end-of-file. This is the primary graceful-shutdown signal and the only portable one, so honoring it reduces the need for forced termination.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio>
 
 Fix: Exit on stdin end-of-file. If a timer, pool or watcher keeps the event loop alive, release it when the connection closes.
 
@@ -568,6 +710,14 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/trans
 
 Servers must validate the `Origin` header and answer 403 to one they do not recognise. On a local server this is the whole defence against DNS rebinding: any web page the user visits can otherwise drive it. Only checked on loopback and private addresses.
 
+> Servers MUST validate the Origin header on all incoming connections to prevent DNS rebinding attacks.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http>
+
+> If the Origin header is present and invalid, servers MUST respond with HTTP 403 Forbidden.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http>
+
 Fix: Reject unrecognised origins with 403. The SDK's framework adapters do this for localhost binds; on a bare handler use `originValidationResponse` or `localhostOriginValidation`.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#security-%26-endpoint>
@@ -578,6 +728,14 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/trans
 
 Modern Streamable HTTP mirrors the method into `Mcp-Method` so gateways can route and police on it. A server must reject a mismatch with 400 and -32020, or the gateway and the server are enforcing different requests.
 
+> Servers that process the request body MUST reject requests where the values specified in the headers do not match the corresponding values in the request body.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http>
+
+> When rejecting a request due to header validation failure, servers MUST return HTTP status 400 Bad Request and MUST include a JSON-RPC error response using the following error code:
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http>
+
 Fix: Compare `Mcp-Method`, `Mcp-Name` and `MCP-Protocol-Version` with the body and reject mismatches with HTTP 400 and error -32020.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#server-validation>
@@ -586,8 +744,12 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/trans
 
 **Remote endpoint served over plain HTTP.** Severity: medium. My opinion. The rationale is the argument.
 
-Tool arguments, results and any bearer token cross the network readable. The authorization spec requires HTTPS for everything it touches.
+Tool arguments, results and any bearer token cross the network readable. The spec requires HTTPS of authorization server endpoints and never says it of the MCP endpoint itself, which is why this is an opinion.
+
+> All authorization server endpoints MUST be served over HTTPS.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations>
 
 Fix: Serve the endpoint over HTTPS.
 
-Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization>
+Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations#communication-security>

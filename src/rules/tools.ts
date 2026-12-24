@@ -1,7 +1,8 @@
-import { compileSchema, propertiesOf, requiredOf, typesOf } from "../schema.js";
+import { compileSchema, parametersOf, propertiesOf, requiredOf, typesOf, unwrapNullable } from "../schema.js";
 import { isRecord } from "../wire/types.js";
 import type { Json } from "../evidence.js";
-import { annotationsOf, listNames, nameOf, plural, SDK_DOCS, SPEC, textOf, toolsOf, type Hit, type Rule } from "./types.js";
+import type { Evidence } from "../evidence.js";
+import { annotationsOf, listNames, nameOf, plural, predates, SDK_DOCS, SPEC, textOf, toolsOf, type Hit, type Rule } from "./types.js";
 
 const TOOLS = `${SPEC}/server/tools`;
 
@@ -37,6 +38,14 @@ export function restatesName(name: string, description: string): boolean {
       .filter((word) => !known.has(word)),
   );
   return added.size <= 1;
+}
+
+/**
+ * The tool-name guidance arrived in 2025-11-25. A server that negotiated
+ * something older is being held to my taste, not to its spec.
+ */
+function nameBasis(evidence: Evidence): Partial<Hit> {
+  return predates(evidence, "2025-11-25") ? { basis: "opinion" } : {};
 }
 
 /**
@@ -109,16 +118,18 @@ const FREE_TEXT_DESCRIPTION = /\b(sentences?|paragraphs?|free[- ]?(text|form)|pr
 
 export function unboundedParameters(inputSchema: unknown): string[] {
   const out: string[] = [];
-  for (const [name, schema] of Object.entries(propertiesOf(inputSchema))) {
+  for (const { path, name, schema: raw } of parametersOf(inputSchema)) {
+    const schema = unwrapNullable(raw);
     const types = typesOf(schema);
     if (types.length !== 1) continue;
     const freeText = nameTokens(name).some((token) => FREE_TEXT.has(token)) || FREE_TEXT_DESCRIPTION.test(textOf(schema["description"]));
-    if (types[0] === "string" && freeText && !BOUNDING_KEYWORDS.some((keyword) => keyword in schema)) out.push(name);
-    else if (types[0] === "array" && !("maxItems" in schema)) out.push(name);
+    if (types[0] === "string" && freeText && !BOUNDING_KEYWORDS.some((keyword) => keyword in schema)) out.push(path);
+    else if (types[0] === "array" && !("maxItems" in schema)) out.push(path);
   }
   return out;
 }
 
+const CREDENTIAL_IN_HEADER = "a credential should not be mirrored into a header";
 const TCHAR = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 function headerProblems(inputSchema: unknown): string[] {
@@ -139,7 +150,7 @@ function headerProblems(inputSchema: unknown): string[] {
         const earlier = seen.get(value.toLowerCase());
         if (earlier !== undefined) problems.push(`${where}: "${value}" repeats the header already used by ${earlier}`);
         seen.set(value.toLowerCase(), where);
-        if (looksLikeSecret(path.split(".").at(-1) ?? "")) problems.push(`${where}: a credential should not be mirrored into a header`);
+        if (looksLikeSecret(path.split(".").at(-1) ?? "")) problems.push(`${where}: ${CREDENTIAL_IN_HEADER}`);
       }
       if (!reachable) problems.push(`${where}: only reachable through array, composition or $ref keywords`);
       const types = typesOf(schema);
@@ -159,11 +170,11 @@ function headerProblems(inputSchema: unknown): string[] {
   return problems;
 }
 
-function eachTool(check: (tool: Json, name: string) => Hit | null): Rule["check"] {
+function eachTool(check: (tool: Json, name: string, evidence: Evidence) => Hit | null): Rule["check"] {
   return (evidence) => {
     const hits: Hit[] = [];
     for (const tool of toolsOf(evidence)) {
-      const hit = check(tool, nameOf(tool));
+      const hit = check(tool, nameOf(tool), evidence);
       if (hit) hits.push({ subject: nameOf(tool), ...hit });
     }
     return hits;
@@ -176,13 +187,17 @@ export const toolRules: Rule[] = [
     severity: "medium",
     basis: "spec-should",
     title: "Tool name outside the recommended character set",
-    rationale: "Names should be 1 to 128 characters from A-Z, a-z, 0-9, underscore, hyphen and dot. Hosts build identifiers and HTTP headers out of them.",
+    rationale: "Names should be 1 to 128 characters from A-Z, a-z, 0-9, underscore, hyphen and dot. Hosts build identifiers and HTTP headers out of them. The guidance dates from 2025-11-25; on a server that speaks only an older revision this is labelled opinion.",
     ref: `${TOOLS}#tool-names`,
+    cites: [
+      { quote: "Tool names SHOULD be between 1 and 128 characters in length (inclusive).", url: TOOLS },
+      { quote: "The following SHOULD be the only allowed characters: uppercase and lowercase ASCII letters (A-Z, a-z), digits (0-9), underscore (_), hyphen (-), and dot (.)", url: TOOLS },
+    ],
     fix: "Rename the tool using only letters, digits, `_`, `-` and `.`.",
-    check: eachTool((tool) => {
+    check: eachTool((tool, _name, evidence) => {
       const name = typeof tool["name"] === "string" ? tool["name"] : "";
       if (/^[A-Za-z0-9_.-]{1,128}$/.test(name)) return null;
-      return { message: name.length > 128 ? `The name is ${String(name.length)} characters long.` : `\`${name}\` contains characters outside A-Z, a-z, 0-9, _ - and .` };
+      return { ...nameBasis(evidence), message: name.length > 128 ? `The name is ${String(name.length)} characters long.` : `\`${name}\` contains characters outside A-Z, a-z, 0-9, _ - and .` };
     }),
   },
   {
@@ -192,11 +207,12 @@ export const toolRules: Rule[] = [
     title: "Two tools share a name",
     rationale: "The name is the only thing `tools/call` has to go on. With a duplicate, one of the two can never be called.",
     ref: `${TOOLS}#tool-names`,
+    cites: [{ quote: "Tool names SHOULD be unique within a server.", url: TOOLS }],
     fix: "Give every tool a unique name.",
     check: (evidence) => {
       const counts = new Map<string, number>();
       for (const tool of toolsOf(evidence)) counts.set(nameOf(tool), (counts.get(nameOf(tool)) ?? 0) + 1);
-      return [...counts].filter(([, count]) => count > 1).map(([name, count]) => ({ subject: name, message: `Listed ${String(count)} times.` }));
+      return [...counts].filter(([, count]) => count > 1).map(([name, count]) => ({ ...nameBasis(evidence), subject: name, message: `Listed ${String(count)} times.` }));
     },
   },
   {
@@ -257,12 +273,12 @@ export const toolRules: Rule[] = [
     severity: "low",
     basis: "opinion",
     title: "Parameters without descriptions",
-    rationale: "A property's `description` is the only documentation the model gets for that argument. The SDK docs say as much.",
+    rationale: "A property's `description` is the only documentation the model gets for that argument. The SDK docs say as much. Nested properties count: the model writes `edits[].newText` with the same care, or lack of it, as `path`.",
     ref: `${SDK_DOCS}/servers/tools`,
     fix: "Describe each parameter: format, units, an example. With Zod, `.describe()` carries through to the schema.",
     check: eachTool((tool) => {
-      const properties = Object.entries(propertiesOf(tool["inputSchema"]));
-      const bare = properties.filter(([, schema]) => textOf(schema["description"]).length === 0).map(([name]) => name);
+      const properties = parametersOf(tool["inputSchema"]);
+      const bare = properties.filter(({ schema }) => textOf(schema["description"]).length === 0).map(({ path }) => path);
       if (bare.length === 0) return null;
       return { message: `${String(bare.length)} of ${plural(properties.length, "parameter")} undescribed: ${listNames(bare)}.` };
     }),
@@ -341,8 +357,12 @@ export const toolRules: Rule[] = [
     severity: "high",
     basis: "spec-must",
     title: "Input schema is not a valid JSON Schema object",
-    rationale: "`inputSchema` must be a valid JSON Schema with `type: \"object\"`. Clients that validate arguments will refuse the tool, and the ones that do not will send it anything.",
+    rationale: "`inputSchema` must be a valid JSON Schema, and the `Tool` type in the schema fixes its `type` to `\"object\"`. Clients that validate arguments will refuse the tool, and the ones that do not will send it anything.",
     ref: `${TOOLS}#tool`,
+    cites: [
+      { quote: "MUST be a valid JSON Schema object (not null)", url: TOOLS },
+      { quote: "Schemas MUST be valid according to their declared or default dialect", url: `${SPEC}/basic` },
+    ],
     fix: 'Make `inputSchema` a valid schema with `"type": "object"`. For no parameters: `{ "type": "object", "additionalProperties": false }`.',
     check: eachTool((tool) => {
       const schema = tool["inputSchema"];
@@ -373,7 +393,7 @@ export const toolRules: Rule[] = [
     severity: "low",
     basis: "opinion",
     title: "Free-text and array inputs with no declared bounds",
-    rationale: "Servers must validate tool input. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name or description says free text (`query`, `content`, a description asking for a sentence), and report once per server: it is a habit, not a list of bugs.",
+    rationale: "The spec says servers must validate tool input; it does not say the limits have to be declared, and that part is mine. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name or description says free text (`query`, `content`, a description asking for a sentence), at any depth the schema nests them, and report once per server: it is a habit, not a list of bugs.",
     ref: `${TOOLS}#security-considerations`,
     fix: "Declare `maxLength` on the strings and `maxItems` on the arrays, with the limits the handler already enforces.",
     check: (evidence) => {
@@ -390,7 +410,7 @@ export const toolRules: Rule[] = [
     ref: "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices",
     fix: "Take credentials from the server's environment or configuration, or through the transport's authorization, never from tool arguments.",
     check: eachTool((tool) => {
-      const secrets = Object.keys(propertiesOf(tool["inputSchema"])).filter(looksLikeSecret);
+      const secrets = parametersOf(tool["inputSchema"]).filter(({ name }) => looksLikeSecret(name)).map(({ path }) => path);
       return secrets.length > 0 ? { message: `Parameter ${listNames(secrets)} looks like a credential.` } : null;
     }),
   },
@@ -399,12 +419,21 @@ export const toolRules: Rule[] = [
     severity: "medium",
     basis: "spec-must",
     title: "`x-mcp-header` annotation breaks its constraints",
-    rationale: "Clients on Streamable HTTP must reject a tool whose `x-mcp-header` is malformed. The tool disappears from `tools/list` for them and nobody is told why.",
+    rationale: "Clients on Streamable HTTP must reject a tool whose `x-mcp-header` is malformed. The tool disappears from `tools/list` for them and nobody is told why. Mirroring a credential into a header is a SHOULD NOT, and is reported as low on that basis when it is the only problem.",
     ref: `${TOOLS}#x-mcp-header`,
+    cites: [
+      { quote: "MUST match HTTP field-name token syntax (1*tchar, RFC 9110 Section 5.1)", url: TOOLS },
+      { quote: "MUST be case-insensitively unique among all x-mcp-header values in the inputSchema", url: TOOLS },
+      { quote: "MUST only be applied to parameters with primitive types (integer, string, boolean). Parameters with type number are not permitted.", url: TOOLS },
+      { quote: "Clients using the Streamable HTTP transport MUST reject tool definitions where any x-mcp-header value violates these constraints.", url: TOOLS },
+      { quote: "Server developers SHOULD NOT mark sensitive parameters (passwords, API keys, tokens, PII) with x-mcp-header, as header values are visible to network intermediaries.", url: TOOLS },
+    ],
     fix: "Use a unique, valid header token on a string, integer or boolean property reachable only through `properties`.",
     check: eachTool((tool) => {
       const problems = headerProblems(tool["inputSchema"]);
-      return problems.length > 0 ? { message: problems.slice(0, 3).join("; ") } : null;
+      if (problems.length === 0) return null;
+      const message = problems.slice(0, 3).join("; ");
+      return problems.every((problem) => problem.endsWith(CREDENTIAL_IN_HEADER)) ? { message, severity: "low", basis: "spec-should" } : { message };
     }),
   },
   {
@@ -414,6 +443,7 @@ export const toolRules: Rule[] = [
     title: "Parameterless tool accepts any object",
     rationale: "For a tool with no parameters the spec recommends `additionalProperties: false`, so arguments sent by mistake are rejected instead of ignored.",
     ref: `${TOOLS}#tool`,
+    cites: [{ quote: "{ \"type\": \"object\", \"additionalProperties\": false } - Recommended: explicitly accepts only empty objects", url: TOOLS }],
     fix: 'Use `{ "type": "object", "additionalProperties": false }`.',
     check: eachTool((tool) => {
       const schema = tool["inputSchema"];
@@ -428,10 +458,19 @@ export const toolRules: Rule[] = [
     severity: "low",
     basis: "spec-should",
     title: "`tools/list` order changes between calls",
-    rationale: "Servers should return tools in a deterministic order. Tool definitions sit at the front of the model's context, and a reshuffle invalidates the prompt cache for everything after them.",
+    rationale: "Servers should return tools in a deterministic order. Tool definitions sit at the front of the model's context, and a reshuffle invalidates the prompt cache for everything after them. The sentence was added in 2026-07-28; on a server that speaks only an older revision the argument is the same and the label is opinion.",
     ref: `${TOOLS}#capabilities`,
+    cites: [
+      {
+        quote: "Servers SHOULD return tools in a deterministic order (i.e., the same ordering across requests when the underlying set of tools has not changed).",
+        url: TOOLS,
+      },
+    ],
     fix: "Sort the list, or keep registration order stable.",
-    check: (evidence) => (evidence.toolOrderStable === false ? [{ message: "Two consecutive `tools/list` calls returned different orders." }] : []),
+    check: (evidence) =>
+      evidence.toolOrderStable === false
+        ? [{ message: "Two consecutive `tools/list` calls returned different orders.", ...(predates(evidence, "2026-07-28") ? { basis: "opinion" as const } : {}) }]
+        : [],
   },
   {
     id: "tools/too-many",

@@ -63,7 +63,93 @@ export function typesOf(schema: Json): string[] {
   return [];
 }
 
+const COMPOSITION = ["anyOf", "oneOf", "allOf"] as const;
+const MAX_DEPTH = 8;
+
+function isNullSchema(schema: unknown): boolean {
+  return isRecord(schema) && (schema["type"] === "null" || schema["const"] === null);
+}
+
+/** Follow a `$ref` that points inside the same document. Remote refs are never fetched. */
+function deref(schema: Json, root: unknown, seen: Set<string>): Json | null {
+  const ref = schema["$ref"];
+  if (typeof ref !== "string") return schema;
+  if (!ref.startsWith("#/") || seen.has(ref)) return null;
+  seen.add(ref);
+  let node: unknown = root;
+  for (const segment of ref.slice(2).split("/")) {
+    if (!isRecord(node)) return null;
+    node = node[segment.replace(/~1/g, "/").replace(/~0/g, "~")];
+  }
+  return isRecord(node) ? deref(node, root, seen) : null;
+}
+
+/**
+ * A property schema with the "or null" wrapper removed: `anyOf: [T, null]`,
+ * which is how Pydantic and Zod spell an optional value, reads as `T` with the
+ * wrapper's own keywords (its description, say) kept on top.
+ */
+export function unwrapNullable(schema: Json): Json {
+  for (const keyword of ["anyOf", "oneOf"] as const) {
+    const branches = schema[keyword];
+    if (!Array.isArray(branches)) continue;
+    const real = branches.filter((branch) => !isNullSchema(branch));
+    if (real.length === 1 && real.length < branches.length && isRecord(real[0])) {
+      const { [keyword]: _dropped, ...rest } = schema;
+      return { ...real[0], ...rest };
+    }
+  }
+  const type = schema["type"];
+  if (Array.isArray(type) && type.includes("null") && type.length === 2) return { ...schema, type: type.find((entry) => entry !== "null") };
+  return schema;
+}
+
+export interface Parameter {
+  /** Dotted path from the root, with `[]` for "each item of": `edits[].oldText`. */
+  path: string;
+  name: string;
+  schema: Json;
+  depth: number;
+}
+
+/**
+ * Every named property a caller can set, at any depth: through nested
+ * objects, array items, local `$ref`s and the branches of `anyOf`, `oneOf`
+ * and `allOf`. A model fills in `edits[].newText` exactly as it fills in
+ * `path`, so the rules that read parameters read all of them.
+ */
+export function parametersOf(inputSchema: unknown): Parameter[] {
+  const out: Parameter[] = [];
+  const seenPaths = new Set<string>();
+  const visit = (node: unknown, prefix: string, depth: number, refs: Set<string>): void => {
+    if (!isRecord(node) || depth > MAX_DEPTH) return;
+    const schema = deref(node, inputSchema, refs);
+    if (!schema) return;
+    for (const [name, raw] of Object.entries(propertiesOf(schema))) {
+      const path = prefix ? `${prefix}.${name}` : name;
+      if (seenPaths.has(path)) continue;
+      seenPaths.add(path);
+      const resolved = deref(raw, inputSchema, new Set(refs));
+      // The description may sit beside the `$ref` or on its target.
+      const property = resolved && resolved !== raw ? { ...resolved, ...raw } : raw;
+      out.push({ path, name, schema: property, depth });
+      visit(property, path, depth + 1, new Set(refs));
+    }
+    if (isRecord(schema["items"])) visit(schema["items"], `${prefix}[]`, depth + 1, new Set(refs));
+    if (isRecord(schema["additionalProperties"])) visit(schema["additionalProperties"], `${prefix}.*`, depth + 1, new Set(refs));
+    for (const keyword of COMPOSITION) {
+      const branches = schema[keyword];
+      if (Array.isArray(branches)) for (const branch of branches) visit(branch, prefix, depth + 1, new Set(refs));
+    }
+  };
+  visit(inputSchema, "", 0, new Set());
+  return out;
+}
+
 const PROBE_MARKER = "mcp-pedant-probe";
+
+/** Why the last-resort probe is invalid. A rule reads this to tell it from the others. */
+export const EXTRA_PROPERTY = "sends a property the schema does not allow";
 
 /** A value no reasonable coercion turns into the declared type. */
 function wrongValueFor(type: string): unknown {
@@ -113,7 +199,7 @@ export function buildInvalidArgs(inputSchema: unknown): { args: Json; why: strin
   }
 
   if (isRecord(inputSchema) && inputSchema["additionalProperties"] === false) {
-    candidates.push({ args: { [PROBE_MARKER]: true }, why: "sends a property the schema does not allow" });
+    candidates.push({ args: { [PROBE_MARKER]: true }, why: EXTRA_PROPERTY });
   }
 
   return candidates.find((candidate) => !compiled.validate(candidate.args)) ?? null;
