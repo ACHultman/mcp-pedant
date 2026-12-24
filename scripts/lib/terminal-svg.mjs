@@ -161,26 +161,25 @@ export function fromAnsi(text) {
   });
 }
 
+const BULLET = /^ *(?:[-*>$]|\d+\.|why|fix|ref) +/;
+const GAP = /\S( {2,})(?=\S)/g;
+
 /** Where a wrapped line's continuation should start. */
 function hangOf(text, cols) {
-  const lead = /^ */.exec(text)[0].length;
-  let hang = lead;
+  let hang = /^ */.exec(text)[0].length;
   // "- item", "1. item", "> call", "$ command", and mcp-pedant's "why  ...".
-  const bullet = /^ *(?:[-*>$]|\d+\.|why|fix|ref) +/.exec(text);
+  const bullet = BULLET.exec(text);
   if (bullet) hang = bullet[0].length;
   // A label column: "Spotify (Normal)      Turned down ...". Only when it is not most of the line.
-  for (const gap of text.matchAll(/\S( {2,})(?=\S)/g)) {
+  for (const gap of text.matchAll(GAP)) {
     const end = gap.index + gap[0].length;
     if (end <= cols * 0.3 && end > hang) hang = end;
   }
-  return Math.min(hang, Math.floor(cols / 2));
+  return hang;
 }
 
-/** Word-wrap one line to `cols`, the way a terminal that reflows would, keeping styles. */
-export function wrap(line, cols) {
-  const cells = line.flatMap((span) => Array.from(span.text, (ch) => ({ ch, color: span.color, bold: span.bold })));
-  if (cells.length <= cols) return [line];
-  const hang = hangOf(textOf(line), cols);
+/** Greedy wrap of styled cells; continuation lines start at column `hang`. */
+function flow(cells, cols, hang) {
   const indent = hang > 0 ? [{ ch: " ".repeat(hang) }] : [];
   const out = [];
   let start = 0;
@@ -190,9 +189,10 @@ export function wrap(line, cols) {
     let end = cells.length;
     let next = end;
     if (cells.length - start > room) {
+      // Break at a space, or failing that after a comma, which is where compact JSON can give.
       let at = start + room;
-      while (at > start && cells[at].ch !== " ") at -= 1;
-      // No space to break at, or only the indent: break mid-word. URLs do this.
+      while (at > start && cells[at].ch !== " " && cells[at - 1].ch !== ",") at -= 1;
+      // Nowhere to break, or only the indent: break mid-word. URLs do this.
       if (at <= start + (first ? hang : 0)) [end, next] = [start + room, start + room];
       else {
         end = at;
@@ -204,6 +204,26 @@ export function wrap(line, cols) {
     start = next;
   }
   return out;
+}
+
+/**
+ * Word-wrap one line to `cols`, the way a terminal that reflows would, keeping
+ * styles. Only whitespace changes: continuation lines hang under the text they
+ * continue, and where a label column is too deep to hang under ("Spotify
+ * (Normal)            Turned down ..." at phone width) the label gets its own
+ * line and the rest follows, indented.
+ */
+export function wrap(line, cols) {
+  const cells = line.flatMap((span) => Array.from(span.text, (ch) => ({ ch, color: span.color, bold: span.bold })));
+  if (cells.length <= cols) return [line];
+  const text = textOf(line);
+  const gap = [...text.matchAll(GAP)][0];
+  if (gap && !BULLET.test(text) && gap.index + gap[0].length > cols * 0.3) {
+    const lead = /^ */.exec(text)[0].length + 2;
+    const rest = [...Array.from({ length: lead }, () => ({ ch: " " })), ...cells.slice(gap.index + gap[0].length)];
+    return [...flow(cells.slice(0, gap.index + 1), cols, lead), ...flow(rest, cols, lead)];
+  }
+  return flow(cells, cols, hangOf(text, cols));
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +261,7 @@ function runs(line, y, theme, padX) {
  */
 export function renderSvg({ title, label, lines, cols, theme: themeName }) {
   const theme = THEMES[themeName];
-  const padX = cols <= NARROW ? 16 : 24;
+  const padX = cols <= NARROW ? 16 : 28;
   const width = Math.ceil(cols * CELL + padX * 2);
   const height = BAR + PAD_Y * 2 + lines.length * LINE;
   const out = [];

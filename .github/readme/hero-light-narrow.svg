@@ -8,10 +8,10 @@
 <text x="234.5" y="22" text-anchor="middle" font-size="12" fill="#59636e">mcp-pedant</text>
 <text x="16" y="64" fill="#59636e">$</text><text x="31.6" y="64" textLength="78" font-weight="bold">mcp-pedant</text><text x="117.4" y="64" textLength="70.2" fill="#59636e">-- npx -y</text>
 <text x="31.6" y="84" textLength="366.6" fill="#59636e">@modelcontextprotocol/server-filesystem@2.5.0 .</text>
-<text x="16" y="124" textLength="78" font-weight="bold">mcp-pedant</text><text x="101.8" y="124" textLength="39">0.2.0</text><text x="156.4" y="124" textLength="46.8" fill="#59636e">npx -y</text>
-<text x="16" y="144" textLength="366.6" fill="#59636e">@modelcontextprotocol/server-filesystem@2.5.0 .</text>
-<text x="16" y="184" textLength="234" font-weight="bold">secure-filesystem-server 2.5.0</text><text x="265.6" y="184" textLength="148.2" fill="#59636e">stdio, 2026-07-28 +</text>
-<text x="16" y="204" textLength="78" fill="#59636e">2025-11-25</text>
+<text x="16" y="124" textLength="78" font-weight="bold">mcp-pedant</text><text x="101.8" y="124" textLength="39">0.2.0</text>
+<text x="31.6" y="144" textLength="421.2" fill="#59636e">npx -y @modelcontextprotocol/server-filesystem@2.5.0 .</text>
+<text x="16" y="184" textLength="234" font-weight="bold">secure-filesystem-server 2.5.0</text>
+<text x="31.6" y="204" textLength="234" fill="#59636e">stdio, 2026-07-28 + 2025-11-25</text>
 <text x="16" y="224" textLength="54.6" font-weight="bold">Grade A</text><text x="86.2" y="224" textLength="46.8">94/100</text><text x="148.6" y="224" textLength="241.8" fill="#59636e">0 high, 0 medium, 2 low, 2 info</text>
 <text x="16" y="264" textLength="23.4" fill="#1b7c83">LOW</text><text x="70.6" y="264" textLength="374.4" font-weight="bold">Description says what the tool does, not when to</text>
 <text x="70.6" y="284" textLength="54.6" font-weight="bold">call it</text><text x="140.8" y="284" textLength="265.2" fill="#59636e">tool/description-no-usage-guidance</text>
@@ -39,7 +39,7 @@
 <text x="16" y="784" textLength="23.4" fill="#59636e">...</text>
 <text x="16" y="824" textLength="78" font-weight="bold">What I did</text>
 <text x="31.6" y="844" textLength="343.2">Connected over stdio speaking 2026-07-28 and</text>
-<text x="31.6" y="864" textLength="288.6">2025-11-25, first reply after 506 ms.</text>
+<text x="31.6" y="864" textLength="288.6">2025-11-25, first reply after 395 ms.</text>
 <text x="31.6" y="884" textLength="312">Read 18 tools, 0 prompts and 1 resource.</text>
 <text x="16" y="904" textLength="23.4" fill="#59636e">...</text>
 <text x="16" y="944" textLength="436.8">Solid. What is left is the kind of thing that gets fixed</text>
