@@ -32,4 +32,6 @@ jobs:
           sarif-anchor: README.md
       - name: The SARIF file was written where the job can find it
         shell: bash
-        run: test -s out.sarif && grep -q '"version": "2.1.0"' out.sarif
+        run: |
+          test -s out.sarif
+          grep -q '"version": "2.1.0"' out.sarif
