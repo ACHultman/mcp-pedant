@@ -91,17 +91,24 @@ export class HttpWire implements Wire {
     }, timeoutMs);
 
     try {
-      const response = await this.doFetch(this.target.url, { ...init, signal: controller.signal, redirect: "manual" });
+      // Raced against the abort as well as passed to it: a fetch replacement
+      // that ignores the signal must not be able to hold the audit open.
+      const aborted = new Promise<never>((_resolve, reject) => {
+        controller.signal.addEventListener("abort", () => {
+          reject(new Error("aborted"));
+        });
+      });
+      const response = await Promise.race([this.doFetch(this.target.url, { ...init, signal: controller.signal, redirect: "manual" }), aborted]);
       const http = metaOf(response);
       const contentType = (http.contentType ?? "").toLowerCase();
 
       if (contentType.includes("text/event-stream") && response.body) {
-        const message = await readSseResponse(response.body, id);
+        const message = await Promise.race([readSseResponse(response.body, id), aborted]);
         if (message) return toOutcome(message, elapsed(), http);
         return { kind: "http", ms: elapsed(), http, body: "(event stream ended without a response)" };
       }
 
-      const text = await response.text();
+      const text = await Promise.race([response.text(), aborted]);
       if (contentType.includes("json")) {
         try {
           const parsed: unknown = JSON.parse(text);

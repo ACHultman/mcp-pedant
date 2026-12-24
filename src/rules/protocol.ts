@@ -234,7 +234,8 @@ export const protocolRules: Rule[] = [
       const hits: Hit[] = [];
       const check = (schema: WireSchemaName, label: string, value: unknown): void => {
         const problem = wireProblem(schema, value);
-        if (problem) hits.push({ subject: label, message: problem });
+        // A broken inputSchema has its own rule, which says more about it.
+        if (problem && !/^tools\.\d+\.inputSchema/.test(problem)) hits.push({ subject: label, message: problem });
       };
       const legacy = evidence.eras.legacy.outcome;
       if (evidence.primary === "legacy" && legacy?.kind === "result") check("InitializeResult", "initialize", legacy.result);

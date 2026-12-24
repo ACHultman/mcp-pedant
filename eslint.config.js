@@ -13,6 +13,8 @@ export default tseslint.config(
   },
   {
     files: ["scripts/**", "test/fixtures/**/*.mjs"],
-    languageOptions: { globals: { process: "readonly", console: "readonly" } },
+    languageOptions: {
+      globals: { process: "readonly", console: "readonly", Response: "readonly", URL: "readonly", setTimeout: "readonly", setInterval: "readonly" },
+    },
   },
 );

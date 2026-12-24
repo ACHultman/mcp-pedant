@@ -150,8 +150,10 @@ export const behaviourRules: Rule[] = [
     rationale: "The tool already produces structured data and then hides it in a string. Declaring it costs a schema; not declaring it means every client parses text and hopes.",
     ref: `${TOOLS}#structured-content`,
     fix: "Declare `outputSchema` and return the object as `structuredContent`. Keep the text block for older clients.",
-    check: eachProbe((probe) => {
+    check: eachProbe((probe, tool) => {
       const outcome = probe.minimal?.outcome;
+      // With an output schema declared, the missing structure is a violation and reported as one.
+      if (isRecord(tool["outputSchema"])) return null;
       if (outcome?.kind !== "result" || !isComplete(outcome.result) || outcome.result["isError"] === true || "structuredContent" in outcome.result) return null;
       const isJson = textBlocks(outcome.result).some((text) => {
         const trimmed = text.trim();
