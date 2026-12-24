@@ -3,11 +3,16 @@ name: Action by ref
 # `uses: ./` in CI proves the action works from a checkout. This proves it
 # works the way everyone else uses it: fetched by ref into a job that never
 # checks this repository out, where it has to install and build itself.
+# Runs after a push to main, because `@main` is then the commit just pushed.
+# A pull request cannot test itself this way: `uses:` takes no expressions.
 on:
   workflow_dispatch:
-  pull_request:
+  push:
+    branches: [main]
     paths:
       - "action.yml"
+      - "src/**"
+      - "package*.json"
       - ".github/workflows/action-by-ref.yml"
 
 permissions:
@@ -24,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: ACHultman/mcp-pedant@claude/release-hardening-3-release
+      - uses: ACHultman/mcp-pedant@main
         with:
           target: npx -y @modelcontextprotocol/server-sequential-thinking@2.2.2
           fail-on: high
