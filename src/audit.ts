@@ -1,5 +1,5 @@
 import { collect, type CollectOptions, type Target } from "./collect.js";
-import type { Evidence } from "./evidence.js";
+import type { Evidence, ProbeLevel } from "./evidence.js";
 import { grade, SEVERITY_ORDER, type Grade } from "./grade.js";
 import { rules } from "./rules/index.js";
 import type { Finding, Severity } from "./rules/types.js";
@@ -15,6 +15,7 @@ export interface AuditConfig {
 /** What was and was not exercised. Part of every report, because it bounds what the grade means. */
 export interface Exercised {
   eras: string[];
+  level: ProbeLevel;
   counts: { tools: number; prompts: number; resources: number };
   /** Read-only tools called with `{}`. */
   called: string[];
@@ -75,9 +76,6 @@ export function exercisedOf(evidence: Evidence): Exercised {
   const skip = (reason: string, name: string): void => {
     (notCalled[reason] ??= []).push(name);
   };
-  if (evidence.probes.level === "static") {
-    for (const tool of evidence.lists.tools.items) skip("static audit: no tool was called", String(tool["name"]));
-  }
   for (const [name, probe] of Object.entries(evidence.probes.tools)) {
     if (probe.minimal?.outcome.kind === "timeout") unfinished.push(name);
     else if (probe.minimal) called.push(name);
@@ -86,6 +84,7 @@ export function exercisedOf(evidence: Evidence): Exercised {
   }
   return {
     eras,
+    level: evidence.probes.level,
     counts: {
       tools: evidence.lists.tools.items.length,
       prompts: evidence.lists.prompts.items.length,

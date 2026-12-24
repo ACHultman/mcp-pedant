@@ -44,6 +44,7 @@ const reportShape = z.object({
   exercised: z
     .object({
       eras: z.array(z.string()),
+      level: z.enum(["static", "safe", "writes"]),
       counts: z.object({ tools: z.number().int(), prompts: z.number().int(), resources: z.number().int() }),
       called: z.array(z.string()),
       unfinished: z.array(z.string()),

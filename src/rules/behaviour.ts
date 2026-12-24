@@ -228,16 +228,16 @@ export const behaviourRules: Rule[] = [
     id: "http/origin-not-validated",
     severity: "high",
     basis: "spec-must",
-    title: "Accepts requests from an unknown Origin",
-    rationale: "Servers must validate the `Origin` header and answer 403 to one they do not recognise. On a local server this is the whole defence against DNS rebinding: any web page the user visits can otherwise drive it.",
+    title: "Local server accepts requests from an unknown Origin",
+    rationale: "Servers must validate the `Origin` header and answer 403 to one they do not recognise. On a local server this is the whole defence against DNS rebinding: any web page the user visits can otherwise drive it. Only checked on loopback and private addresses.",
     ref: `${HTTP}#security-%26-endpoint`,
     fix: "Reject unrecognised origins with 403. The SDK's framework adapters do this for localhost binds; on a bare handler use `originValidationResponse` or `localhostOriginValidation`.",
     check: (evidence) => {
       const http = evidence.http;
-      if (!http?.origin || wasRejectedAsForbidden(http.origin) || http.origin.kind !== "result") return [];
-      return http.local
-        ? [{ message: "A request with `Origin: https://mcp-pedant.invalid` was served normally." }]
-        : [{ message: "A request with `Origin: https://mcp-pedant.invalid` was served normally. On a remote server behind real authentication this matters less; the requirement stands.", severity: "low" }];
+      // Only where the attack exists. A public endpoint may accept every
+      // origin by policy, and that is a valid way to "validate" them.
+      if (!http?.local || !http.origin || wasRejectedAsForbidden(http.origin) || http.origin.kind !== "result") return [];
+      return [{ message: "A request with `Origin: https://mcp-pedant.invalid` was served normally." }];
     },
   },
   {

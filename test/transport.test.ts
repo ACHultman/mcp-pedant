@@ -138,11 +138,11 @@ describe("streamable http", () => {
     expect(await auditIds(httpTarget({ eras: "legacy", noOriginCheck: true, session: true }))).toEqual(["era/legacy-only", "http/origin-not-validated"]);
   });
 
-  test("an unvalidated Origin is high on a local server and low on a remote one", async () => {
+  test("an unvalidated Origin is a finding on a local server and not on a public one", async () => {
     const local = await audit(httpTarget({ noOriginCheck: true }), FAST);
     const remote = await audit(httpTarget({ noOriginCheck: true }, "https://mcp.example.com/mcp"), FAST);
     expect(local.report.findings.map((finding) => [finding.id, finding.severity])).toEqual([["http/origin-not-validated", "high"]]);
-    expect(remote.report.findings.map((finding) => [finding.id, finding.severity])).toEqual([["http/origin-not-validated", "low"]]);
+    expect(remote.report.findings).toEqual([]);
   });
 
   test("a 401 is reported as needing credentials, and --header supplies them", async () => {

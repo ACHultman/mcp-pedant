@@ -97,12 +97,21 @@ export function looksLikeSecret(parameter: string): boolean {
 
 const BOUNDING_KEYWORDS = ["maxLength", "enum", "const", "pattern", "format"];
 
-function unboundedParameters(inputSchema: unknown): string[] {
+// Names that mean "the model writes prose or pastes a document here". A
+// `timezone` or `path` with no maxLength is not worth anyone's attention.
+const FREE_TEXT = new Set([
+  "text", "content", "contents", "body", "message", "prompt", "query", "question", "description", "summary", "note", "notes",
+  "comment", "code", "script", "sql", "html", "markdown", "input", "data", "payload", "thought", "instructions", "document",
+]);
+
+export function unboundedParameters(inputSchema: unknown): string[] {
   const out: string[] = [];
   for (const [name, schema] of Object.entries(propertiesOf(inputSchema))) {
     const types = typesOf(schema);
-    if (types.includes("string") && !BOUNDING_KEYWORDS.some((keyword) => keyword in schema)) out.push(name);
-    else if (types.includes("array") && !("maxItems" in schema)) out.push(name);
+    if (types.length !== 1) continue;
+    const freeText = nameTokens(name).some((token) => FREE_TEXT.has(token));
+    if (types[0] === "string" && freeText && !BOUNDING_KEYWORDS.some((keyword) => keyword in schema)) out.push(name);
+    else if (types[0] === "array" && !("maxItems" in schema)) out.push(name);
   }
   return out;
 }
@@ -360,14 +369,13 @@ export const toolRules: Rule[] = [
     id: "tools/inputs-unbounded",
     severity: "low",
     basis: "opinion",
-    title: "String and array inputs with no declared bounds",
-    rationale: "Servers must validate tool input. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. Reported once per server: it is a habit, not a list of bugs.",
+    title: "Free-text and array inputs with no declared bounds",
+    rationale: "Servers must validate tool input. A limit that exists only in the handler is one the model discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into `query`. I only look at arrays and at strings whose name says free text (`query`, `content`, `message` and the like), and report once per server: it is a habit, not a list of bugs.",
     ref: `${TOOLS}#security-considerations`,
-    fix: "Declare `maxLength`, `enum`, `pattern` or `format` on strings and `maxItems` on arrays. Start with the free-text ones.",
+    fix: "Declare `maxLength` on the strings and `maxItems` on the arrays, with the limits the handler already enforces.",
     check: (evidence) => {
       const open = toolsOf(evidence).flatMap((tool) => unboundedParameters(tool["inputSchema"]).map((parameter) => `${nameOf(tool)}.${parameter}`));
-      const total = toolsOf(evidence).reduce((sum, tool) => sum + Object.keys(propertiesOf(tool["inputSchema"])).length, 0);
-      return open.length > 0 ? [{ message: `${String(open.length)} of ${plural(total, "parameter")} unbounded: ${listNames(open, 8)}.` }] : [];
+      return open.length > 0 ? [{ message: `${plural(open.length, "parameter")} with no limit: ${listNames(open, 8)}.` }] : [];
     },
   },
   {

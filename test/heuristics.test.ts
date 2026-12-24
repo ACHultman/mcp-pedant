@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { grade } from "../src/grade.js";
-import { hasUsageGuidance, looksLikeSecret, nameTokens, restatesName } from "../src/rules/tools.js";
+import { hasUsageGuidance, looksLikeSecret, nameTokens, restatesName, unboundedParameters } from "../src/rules/tools.js";
 import type { Finding, Severity } from "../src/rules/types.js";
 import { acceptsEmptyObject, buildInvalidArgs, compileSchema } from "../src/schema.js";
 
@@ -53,6 +53,17 @@ describe("description heuristics", () => {
 
   test.each(["Echoes back the input string.", "Returns the sum of two numbers.", "Get current weather information for a location."])("%j is only a label", (description) => {
     expect(hasUsageGuidance(description)).toBe(false);
+  });
+});
+
+describe("unboundedParameters", () => {
+  const schema = (properties: Record<string, object>): object => ({ type: "object", properties });
+  test("free-text strings and arrays without a limit", () => {
+    expect(unboundedParameters(schema({ query: { type: "string" }, file_content: { type: "string" }, tags: { type: "array" } }))).toEqual(["query", "file_content", "tags"]);
+  });
+  test("identifiers, paths, bounded strings and union types are left alone", () => {
+    const quiet = { path: { type: "string" }, timezone: { type: "string" }, id: { type: "string" }, query: { type: "string", maxLength: 200 }, mode: { type: "string", enum: ["a"] }, flag: { type: ["boolean", "string"] }, tags: { type: "array", maxItems: 5 } };
+    expect(unboundedParameters(schema(quiet))).toEqual([]);
   });
 });
 

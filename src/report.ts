@@ -102,6 +102,10 @@ function exercisedLines(report: Report): string[] {
   lines.push(`Connected over ${report.transport} speaking ${eras}${cold}.`);
   const { tools, prompts, resources } = exercised.counts;
   lines.push(`Read ${count(tools, "tool")}, ${count(prompts, "prompt")} and ${count(resources, "resource")}.`);
+  if (exercised.level === "static") {
+    lines.push("Static audit: no tool was called and no probe was sent, so nothing about behaviour was checked.");
+    return lines;
+  }
   if (exercised.called.length > 0) lines.push(`Called with no arguments, because they are declared read-only: ${exercised.called.join(", ")}.`);
   else if (exercised.counts.tools > 0 && exercised.unfinished.length === 0) lines.push("No tool was called with valid arguments, so no result was compared with its output schema.");
   if (exercised.unfinished.length > 0) lines.push(`Called with no arguments and gave up waiting: ${exercised.unfinished.join(", ")}. Not held against it.`);
