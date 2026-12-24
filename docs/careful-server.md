@@ -99,7 +99,7 @@ The spec links point at revision 2026-07-28. Some of these sentences are newer t
 ## Then check it
 
 ```sh
-npx -y github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js
+npx -y github:ACHultman/mcp-pedant#v0.3.0 -- node dist/index.js
 ```
 
 Rules with no line above, because they are observations more than advice: [`era/old-legacy-version`](rules.md#eraold-legacy-version), [`era/surface-drift`](rules.md#erasurface-drift), [`protocol/invalid-result`](rules.md#protocolinvalid-result), [`protocol/unknown-method`](rules.md#protocolunknown-method), [`prompt/description-missing`](rules.md#promptdescription-missing), [`resource/description-missing`](rules.md#resourcedescription-missing), [`tool/description-too-long`](rules.md#tooldescription-too-long), [`tool/output-schema-missing`](rules.md#tooloutput-schema-missing), [`tool/required-undefined`](rules.md#toolrequired-undefined), [`call/no-reply`](rules.md#callno-reply), [`call/oversized-result`](rules.md#calloversized-result), [`stdio/slow-start`](rules.md#stdioslow-start).

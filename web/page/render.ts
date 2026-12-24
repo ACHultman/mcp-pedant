@@ -157,7 +157,7 @@ export function renderBlocked(blocked: Blocked, context: BlockedContext): HTMLEl
         blocked.partial
           ? h("p", {}, prose("It did answer the first request. The next one, which carries `Mcp-Method` and `MCP-Protocol-Version`, was refused before it left, so its `Access-Control-Allow-Headers` probably does not list them."))
           : null,
-        h("p", { class: "small" }, "A URL that redirects looks the same from here: a browser will not tell a page that a server it may not read has moved. If the address might be out of date, check it."),
+        h("p", { class: "small" }, "Two other things look the same from here, because a browser will not tell a page what it was not allowed to read: a URL that redirects, and a server that is rate-limiting you and sends its refusal without CORS headers. If this address worked a minute ago, wait a minute."),
         context.headerSent ? h("p", {}, prose("You added a header. If the server's `Access-Control-Allow-Headers` does not list it, that alone blocks every request; try once without it.")) : null,
         cli(context.headerSent),
       );

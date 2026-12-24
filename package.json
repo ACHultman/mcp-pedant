@@ -1,6 +1,6 @@
 {
   "name": "mcp-pedant",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A code review for your MCP server from someone who has actually read the spec. Connects as a real client, probes safely, grades the result.",
   "license": "MIT",
   "author": "Adam Hultman",
@@ -27,6 +27,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
     }
   },
   "files": [

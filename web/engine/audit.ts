@@ -172,7 +172,7 @@ export function withholdUnreadable(evidence: Evidence): void {
     const shown = lost.slice(0, 12);
     const more = lost.length > shown.length ? ` and ${String(lost.length - shown.length)} more` : "";
     notes.unshift(
-      `${String(lost.length)} ${lost.length === 1 ? "request" : "requests"} got no reply this page could read: ${code(shown)}${more}. The server's CORS policy is the usual reason, and a browser does not say. The rules that judge those replies did not run.` +
+      `${String(lost.length)} ${lost.length === 1 ? "request" : "requests"} got no reply this page could read: ${code(shown)}${more}. The usual reason is a reply without CORS headers, which is common on error pages and on rate-limit refusals, and a browser does not say. The rules that judge those replies did not run.` +
         (modernLost ? " That includes whether the server speaks 2026-07-28 at all, so `era/legacy-only` was not judged." : ""),
     );
   }

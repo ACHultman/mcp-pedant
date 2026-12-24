@@ -4,6 +4,8 @@
 
 A code review for your MCP server from someone who has actually read the spec.
 
+**[Try it in your browser](https://achultman.github.io/mcp-pedant/)**: paste the URL of a remote server, get the report. The audit runs in your browser and goes straight to the server you name; no server of mine sees the URL.
+
 <picture>
   <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset=".github/readme/hero-dark-narrow.svg">
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg">
@@ -15,10 +17,10 @@ Point it at a server. It connects as a client, reads what the server declares, p
 
 ```sh
 # a stdio server: everything after -- is the command
-npx -y github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js
+npx -y github:ACHultman/mcp-pedant#v0.3.0 -- node dist/index.js
 
 # a Streamable HTTP endpoint
-npx -y github:ACHultman/mcp-pedant#v0.2.0 https://example.com/mcp
+npx -y github:ACHultman/mcp-pedant#v0.3.0 https://example.com/mcp
 ```
 
 Node 22 or later. It is not on npm; it installs from GitHub and builds on install. npm 12 needs `--allow-git=root`. More under [Use it](#use-it).
@@ -101,14 +103,14 @@ These are review comments. So I wrote the reviewer.
 Node 22 or later. It is not on npm; it installs from GitHub and builds on install.
 
 ```sh
-npx -y github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js
-npx -y github:ACHultman/mcp-pedant#v0.2.0 --header "Authorization: Bearer $TOKEN" https://example.com/mcp
+npx -y github:ACHultman/mcp-pedant#v0.3.0 -- node dist/index.js
+npx -y github:ACHultman/mcp-pedant#v0.3.0 --header "Authorization: Bearer $TOKEN" https://example.com/mcp
 
 # npm 12 refuses git specs unless told otherwise
-npx -y --allow-git=root github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js
+npx -y --allow-git=root github:ACHultman/mcp-pedant#v0.3.0 -- node dist/index.js
 ```
 
-Pin a tag, as above. The rules change between releases, and a pinned tag makes a green run mean the same thing next month. Leave the `#v0.2.0` off and you get `main`.
+Pin a tag, as above. The rules change between releases, and a pinned tag makes a green run mean the same thing next month. Leave the `#v0.3.0` off and you get `main`.
 
 Do not pin a full 40-character commit SHA in an `npx` git spec. npm 10, which is what Node 22 ships, fails on it with "GitFetcher requires an Arborist constructor to pack a tarball". A tag works on npm 10, 11 and 12, and so does a 12-character short SHA (`#4198c76f6935`). See [Install notes](#install-notes) for what I measured.
 
@@ -139,6 +141,21 @@ A `mcp-pedant.config.json` in the working directory does the same job as the fla
 }
 ```
 
+### In a browser
+
+<https://achultman.github.io/mcp-pedant/> runs the same collector and the same rules against a Streamable HTTP endpoint, with nothing to install. It is a static page. There is no backend: the requests leave your browser for the server you typed, and nothing of mine is in between or sees the URL, the header or the report. No analytics, no cookies, nothing loaded from another origin. [The rules](https://achultman.github.io/mcp-pedant/rules/) are there too, one link per rule id.
+
+A page is shown less than a terminal, and the report says what that left out:
+
+- **It only works where the server allows it.** A browser lets a page read another site's replies only if that site sends CORS headers. Many MCP servers do not, because nothing but desktop apps and CLIs ever calls them. For those the page says "Blocked by CORS", says why, and gives you the `npx` line above.
+- **No stdio.** A page cannot start a process, so the three `stdio/*` rules do not apply.
+- **No Origin probe.** A browser sets `Origin` itself, so `http/origin-not-validated` is not tested.
+- **https only.** Not plain http and not `localhost`, so `http/plaintext` cannot fire.
+- **A reply it cannot read is not a finding.** A browser reports a CORS refusal, a failed preflight, a rate-limit page without CORS headers and a dropped connection as the same error. Each such request is listed under "What I did not look at", and no rule runs on it. The CLI, which sees the real answer, may find more.
+- **Headers CORS hides.** Status and `Content-Type` are always readable. `Mcp-Session-Id` is readable only if the server lists it in `Access-Control-Expose-Headers`; a handshake-era server that does not cannot be audited from a page, and the page says so.
+
+Everything it can read is judged by the code the CLI runs, so the same evidence gets the same findings: a test loads the engine file a browser downloads and compares it with the CLI over a record of every fault the fixtures can commit. If a server needs a token there is a header field; it is kept in memory, sent only to the server you typed, and never stored. Do not paste production credentials into a website, this one included. Use the CLI for those.
+
 ### In CI
 
 There is a composite action in this repository. Build your server first, then:
@@ -164,7 +181,7 @@ There is a composite action in this repository. Build your server first, then:
 | `sarif-anchor` | `package.json` | The repository file SARIF results are attached to. |
 | `args` | none | Extra flags, for example `--static`. |
 
-**Which ref to use.** `v0` is a moving tag. It is moved to each `0.x.y` release by the release workflow, so `@v0` gets new rules as they ship, and a new rule can turn a green job red. That is the trade. If you want the rules to hold still, pin a release tag (`@v0.2.0`) or a full commit SHA, which Actions handles fine; the npm problem with full SHAs above does not apply to `uses:`. When there is a `1.0.0` there will be a `v1`, and `v0` will stop moving. Release tags are never moved.
+**Which ref to use.** `v0` is a moving tag. It is moved to each `0.x.y` release by the release workflow, so `@v0` gets new rules as they ship, and a new rule can turn a green job red. That is the trade. If you want the rules to hold still, pin a release tag (`@v0.3.0`) or a full commit SHA, which Actions handles fine; the npm problem with full SHAs above does not apply to `uses:`. When there is a `1.0.0` there will be a `v1`, and `v0` will stop moving. Release tags are never moved.
 
 **Code scanning.** To get findings into the Security tab, write SARIF and upload it:
 
@@ -194,10 +211,10 @@ Code scanning insists on a file and a line for every result. A finding about a r
 The same audit is available as tools, so an agent building a server can review its own work.
 
 ```sh
-claude mcp add pedant -- npx -y -p github:ACHultman/mcp-pedant#v0.2.0 mcp-pedant-server
+claude mcp add pedant -- npx -y -p github:ACHultman/mcp-pedant#v0.3.0 mcp-pedant-server
 
 # npm 12
-claude mcp add pedant -- npx -y --allow-git=root -p github:ACHultman/mcp-pedant#v0.2.0 mcp-pedant-server
+claude mcp add pedant -- npx -y --allow-git=root -p github:ACHultman/mcp-pedant#v0.3.0 mcp-pedant-server
 ```
 
 | Tool | What it does |
@@ -379,9 +396,13 @@ npm run check        # lint, typecheck, tests, build, self-audit
 npm run check:refs   # every link resolves, every quoted sentence is still in the spec (network)
 npm run dogfood      # audit nine reference servers; a MUST finding there is my bug (network)
 node scripts/mutate.mjs 40   # flip operators in the rules, see if the tests notice
+
+npm ci --prefix web  # once: the playground's bundler and browser driver, kept out of the root package
+npm run test:web     # build the site; the built engine against the CLI, and the audit behind CORS
+npm run test:e2e     # the page in Chromium, Firefox and WebKit, with axe
 ```
 
-Rules are pure functions over a recorded `Evidence` object. All the I/O happens first, in `src/collect.ts`; the rules in `src/rules/` never touch the network. Each rule is tested against a fixture server that commits exactly one sin, and the test requires that rule and no other to fire. The same fixtures run over a real child process and a real HTTP socket.
+Rules are pure functions over a recorded `Evidence` object. All the I/O happens first, in `src/collect.ts` and `src/collect-core.ts`; the rules in `src/rules/` never touch the network. Each rule is tested against a fixture server that commits exactly one sin, and the test requires that rule and no other to fire. The same fixtures run over a real child process and a real HTTP socket.
 
 If a rule is wrong about the spec, that is the worst kind of bug this project can have. Open an issue with the output of `--evidence`. [CONTRIBUTING.md](CONTRIBUTING.md) says what a new rule needs, [SECURITY.md](SECURITY.md) says how to report a vulnerability and what the threat model is, and [CHANGELOG.md](CHANGELOG.md) says what changed.
 

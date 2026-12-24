@@ -1,12 +1,15 @@
 // Runs the playground against real servers in a real browser and prints what
 // it showed. Not part of CI: it needs the network and other people's servers.
 //   node web/e2e/live.mjs <page-url> <shots-dir> <server-url>...
+// PEDANT_BROWSER picks chromium (the default), firefox or webkit.
 import { mkdirSync } from "node:fs";
-import { chromium } from "@playwright/test";
+import * as playwright from "@playwright/test";
+
+const engine = process.env.PEDANT_BROWSER ?? "chromium";
 
 const [pageUrl, shots, ...servers] = process.argv.slice(2);
 mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch();
+const browser = await playwright[engine].launch();
 const pageOrigin = new URL(pageUrl).origin;
 let failed = false;
 for (const server of servers) {
@@ -38,7 +41,7 @@ for (const server of servers) {
   };
   if (line.otherOrigins.length > 0) failed = true;
   console.log(JSON.stringify(line, null, 1));
-  await page.screenshot({ path: `${shots}/${new URL(server).host}.png`, fullPage: true });
+  await page.screenshot({ path: `${shots}/${new URL(server).host}-${engine}.png`, fullPage: true });
   await context.close();
 }
 await browser.close();

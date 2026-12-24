@@ -2,6 +2,21 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semver, with the usual caveat for 0.x: a minor release can break things, and says so here. A new rule can turn a green run red; new rules are listed with their severity.
 
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- **A browser playground: <https://achultman.github.io/mcp-pedant/>.** Paste the URL of a Streamable HTTP server and get the report, with nothing installed. A static page with no backend: the audit runs in your browser and the requests go to the server you typed. It runs the CLI's collector and rules, and a test holds the built engine to the CLI's output for the same evidence. Where the server's CORS policy does not let a page read it, the page says so and prints the `npx` command. The README says what a page cannot see.
+- A rules browser at <https://achultman.github.io/mcp-pedant/rules/>, generated from the registry, one link per rule id.
+- `mcp-pedant/browser`: the HTTP collector, the rules, grading and rendering with no Node built-in behind them, for bundling. A test bundles it for a browser to keep it that way.
+- `Evidence.unobserved` and `Report.exercised.notObserved`: what was out of reach from where the audit ran. The text and Markdown reports print it under "What I did not look at". Only the browser build sets it. From the CLI the field is absent and the output is unchanged.
+- A `skipOriginProbe` option on HTTP targets in the library API, for a client that cannot choose its own `Origin`.
+
+### Changed
+
+- Internal: collection moved to `src/collect-core.ts` and judging to `src/judge.ts`. `collect`, `audit`, `judge` and `reportOf` are exported from where they were.
+- No rule was added, removed or changed. A run that was green on 0.2.0 is green on 0.3.0.
+
 ## [0.2.0] - 2026-12-24
 
 ### Changed
@@ -34,5 +49,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 First release. 53 rules, a CLI, a composite action and an MCP server.
 
+[0.3.0]: https://github.com/ACHultman/mcp-pedant/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ACHultman/mcp-pedant/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ACHultman/mcp-pedant/releases/tag/v0.1.0
