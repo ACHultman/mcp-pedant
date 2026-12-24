@@ -98,6 +98,8 @@ Useful flags:
 | `--fail-on <severity>` | Exit 1 at or above `high` (default), `medium`, `low` or `info`. `never` always exits 0. |
 | `--disable <ids>` | Comma-separated rule ids. `tool/*` disables a category. |
 | `--evidence` | Print the raw record the rules ran on. For when you think I am wrong. |
+| `--pass-env <names>` | Hand the stdio command these variables from your environment. See [the safety model](#the-safety-model). |
+| `--pass-all-env` | Hand it everything. |
 
 Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 could not audit.
 
@@ -107,7 +109,8 @@ A `mcp-pedant.config.json` in the working directory does the same job as the fla
 {
   "disable": ["tool/output-schema-missing"],
   "severity": { "era/legacy-only": "medium" },
-  "failOn": "medium"
+  "failOn": "medium",
+  "passEnv": ["DATABASE_URL"]
 }
 ```
 
@@ -152,20 +155,22 @@ The server mode audits itself in CI and has to come back with no findings.
 
 Auditing a server means running it. I would rather say how than pretend otherwise.
 
-- **A stdio command is arbitrary code.** It runs on your machine, with your environment and your permissions. The CLI says so before it starts. Only audit commands you would run yourself.
+- **A stdio command is arbitrary code.** It runs on your machine, as you, with your permissions. The CLI says so before it starts. Only audit commands you would run yourself.
+- **It does not get your environment.** By default the command is started with the short list the official SDK client passes: `PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LOGNAME`, and the Windows equivalents. A `GITHUB_TOKEN` exported in your shell stays there. `--pass-env NAME` hands over one more variable, `--env NAME=value` sets one, and `--pass-all-env` passes everything. This limits what a server is handed. It is not a sandbox: the process can still read your files.
 - **Only tools declared read-only are called.** That means `readOnlyHint: true`. A tool with no annotations is not called at all.
 - **Calls are minimal or deliberately wrong.** A read-only tool with no required arguments is called once with `{}`. Every read-only tool is called once with arguments its own schema rejects, to see how it refuses.
 - **`readOnlyHint` is a claim, not a guarantee.** A server can lie about it. If you do not trust the server, use `--static`.
 - **`--probe-writes` is opt-in and does what it says.** It sends invalid arguments to the remaining tools. A server that validates will refuse them. One that does not may act on them, which is the bug it is looking for, and also a real side effect.
 - **Everything has a deadline.** Ten seconds per request, thirty for startup, two minutes for the whole audit.
-- **The child process does not outlive the audit.** Stdin is closed, then SIGTERM, then SIGKILL to the whole process group. There is a test with a server that ignores the first two.
+- **Resources are read and prompts are fetched, a few of each.** The first three listed resources are read by the URIs the server listed. Prompts that need no arguments are fetched with none, five at most. Reading is what those methods are for. One made-up URI and one made-up prompt name are sent to see how the server says no.
+- **The child process does not outlive the audit.** Stdin is closed, then SIGTERM, then SIGKILL to the whole process group. On Windows, which has neither, it is `taskkill /T /F` on the process tree. There are tests with a server that ignores the polite steps and one that starts a child of its own, and they run on Windows too.
 - **The report says what happened.** What was called, what was sent invalid input, what was skipped and why.
 
 Three other probes are always sent unless `--static`: a call to a tool that does not exist, a method that does not exist, and a request for protocol version `1900-01-01`. For HTTP there is also a request with a hostile `Origin`, one with a mismatched `Mcp-Method` header, and a `DELETE` to end any session the audit opened.
 
 ## Rules
 
-53 rules. Each has a stable id, a severity, and a basis: `spec: MUST`, `spec: SHOULD`, `spec` (the spec states the fact, such as a default; that it deserves a finding is my call), or `opinion`. Opinions are labelled in every report, and the rationale is the argument. Full text with references is in [docs/rules.md](docs/rules.md), which is generated from the code.
+57 rules. Each has a stable id, a severity, and a basis: `spec: MUST`, `spec: SHOULD`, `spec` (the spec states the fact, such as a default; that it deserves a finding is my call), or `opinion`. Opinions are labelled in every report, and the rationale is the argument. Full text with references is in [docs/rules.md](docs/rules.md), which is generated from the code.
 
 Every `spec: MUST` and `spec: SHOULD` rule quotes the sentence it relies on. A script fetches the cited pages and fails if a quote has gone. A finding is labelled down when the server only speaks a revision older than the sentence: a 2025-06-18 server is not told that 2026-07-28 said MUST.
 
@@ -193,6 +198,10 @@ Every `spec: MUST` and `spec: SHOULD` rule quotes the sentence it relies on. A s
 | `protocol/unknown-method` | low | An unknown method gets something other than -32601. |
 | `protocol/reserved-error-code` | medium | Emits an error code the spec reserves or has retired. |
 | `server/instructions-missing` | info | No `instructions`, so nothing explains how the tools fit together. |
+| `resource/read-failed` | medium | A listed resource that cannot be read. |
+| `resource/unknown-uri-not-error` | medium | A URI that does not exist answered with something other than -32602. |
+| `prompt/get-failed` | medium | A listed prompt that cannot be fetched. |
+| `prompt/unknown-name-not-error` | low | An unknown prompt name answered with something other than -32602. |
 | `prompt/description-missing` | low | A prompt with no description. |
 | `resource/description-missing` | info | A resource with no description. |
 
@@ -259,8 +268,9 @@ There is at most one remark at the bottom of a report. It is chosen by the outco
 - **Security, beyond the obvious.** No prompt-injection analysis, no tool-poisoning detection, no dependency scan. Use a security scanner for that. There are good ones.
 - **Authorization.** It sends the headers you give it. It does not test your OAuth flow.
 - **Anything it would have to change state to see.** Tools that are not read-only are never called with valid arguments, so their results are never compared with their output schemas.
-- **`resources/read`, `prompts/get`, subscriptions, sampling, elicitation.** Listed and described, not exercised.
-- **The old HTTP+SSE transport, and Windows.** Not tested, so not claimed.
+- **Subscriptions, sampling, elicitation, completion.** Not exercised. Resource templates are listed and not expanded. Prompts that require arguments are not fetched.
+- **The old HTTP+SSE transport.** Not tested, so not claimed.
+- **A Windows server that exits and leaves children behind.** `taskkill /T` walks the tree from a living root. Node has no Job Objects, so orphans of a root that has already exited are not found.
 - **Description quality in any deep sense.** The "when to call it" rule looks for the phrasing of guidance. It cannot tell good guidance from bad. A model can. I chose not to use one.
 
 ## How this differs from what exists

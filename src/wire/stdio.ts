@@ -1,11 +1,53 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
+import crossSpawn from "cross-spawn";
 import { asJsonRpcError, isRecord, type CloseReport, type Outcome, type RequestOptions, type Wire, type WireStats } from "./types.js";
+
+/**
+ * What of this process's environment the server inherits.
+ * - `"default"`: the short list the official SDK client passes (PATH, HOME and
+ *   the like; see `getDefaultEnvironment`). Tokens in your shell stay there.
+ * - a list of names: the default, plus those variables.
+ * - `"all"`: everything, as a shell would.
+ */
+export type InheritEnv = "default" | "all" | string[];
 
 export interface StdioTarget {
   command: string;
   args: string[];
+  /** Variables set for the server explicitly. They win over anything inherited. */
   env?: Record<string, string>;
+  inheritEnv?: InheritEnv;
   cwd?: string;
+}
+
+/** The environment a server is started with. Exported so the rule for it can be tested without a process. */
+export function environmentFor(target: Pick<StdioTarget, "env" | "inheritEnv">, parent: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const inherit = target.inheritEnv ?? "default";
+  const env: Record<string, string> = {};
+  if (inherit === "all") {
+    for (const [name, value] of Object.entries(parent)) if (value !== undefined) env[name] = value;
+  } else {
+    Object.assign(env, parent === process.env ? getDefaultEnvironment() : defaultsFrom(parent));
+    // Windows variable names are case-insensitive; `Path` and `PATH` are one variable.
+    const lookup = process.platform === "win32" ? new Map(Object.keys(parent).map((name) => [name.toUpperCase(), name])) : null;
+    for (const wanted of inherit === "default" ? [] : inherit) {
+      const name = lookup ? (lookup.get(wanted.toUpperCase()) ?? wanted) : wanted;
+      const value = parent[name];
+      if (value !== undefined) env[name] = value;
+    }
+  }
+  return { ...env, ...target.env };
+}
+
+/** `getDefaultEnvironment` reads `process.env`; this applies the same list to any record, for tests. */
+function defaultsFrom(parent: NodeJS.ProcessEnv): Record<string, string> {
+  const names = new Set(Object.keys(getDefaultEnvironment()).map((name) => name.toUpperCase()));
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(parent)) {
+    if (value !== undefined && names.has(name.toUpperCase()) && !value.startsWith("()")) env[name] = value;
+  }
+  return env;
 }
 
 const NOISE_LINES_KEPT = 5;
@@ -21,12 +63,24 @@ const TERM_GRACE_MS = 2000;
 const live = new Set<ChildProcess>();
 let handlersInstalled = false;
 
+const WINDOWS = process.platform === "win32";
+
+/**
+ * Windows has no process groups to signal and no SIGTERM to catch. The
+ * documented way to end a process and everything it started is
+ * `taskkill /T /F`, which walks the tree by parent pid. It is synchronous
+ * here because it also runs from the `exit` handler, where nothing else can.
+ */
+function taskkill(pid: number): void {
+  spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 5000 });
+}
+
 function killTree(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   try {
     // The child leads its own process group (see `detached` below), so a
     // negative pid reaches whatever `npx` or a shell wrapper spawned under it.
-    if (process.platform === "win32") child.kill(signal);
+    if (WINDOWS) taskkill(child.pid);
     else process.kill(-child.pid, signal);
   } catch {
     try {
@@ -78,12 +132,17 @@ export class StdioWire implements Wire {
 
   constructor(target: StdioTarget) {
     installHandlers();
-    this.child = spawn(target.command, target.args, {
+    // On Windows `npx`, `uvx` and most launchers are .cmd shims, which
+    // CreateProcess cannot run. cross-spawn finds the shim and quotes the
+    // arguments for cmd.exe; no shell ever sees them unescaped. Elsewhere the
+    // command is executed directly.
+    const start = WINDOWS ? crossSpawn : spawn;
+    this.child = start(target.command, target.args, {
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, ...target.env },
+      env: environmentFor(target),
       cwd: target.cwd,
       shell: false,
-      detached: process.platform !== "win32",
+      detached: !WINDOWS,
       windowsHide: true,
     });
     live.add(this.child);
@@ -167,6 +226,8 @@ export class StdioWire implements Wire {
       if (graceful) {
         exitMs = performance.now() - closedAt;
       } else {
+        // POSIX: ask, then insist. Windows: `taskkill /T /F` is the only
+        // step there is, and it takes the tree with it.
         killTree(child, "SIGTERM");
         if (!(await this.waitForExit(TERM_GRACE_MS))) {
           killTree(child, "SIGKILL");
@@ -174,8 +235,10 @@ export class StdioWire implements Wire {
         }
       }
     }
-    // The server is gone; make sure nothing it spawned outlives it.
-    if (child.pid !== undefined && process.platform !== "win32") {
+    // The server is gone; make sure nothing it spawned outlives it. On
+    // Windows the tree was taken down above, while its root still existed:
+    // once the root has exited there is no parent pid left to walk from.
+    if (child.pid !== undefined && !WINDOWS) {
       try {
         process.kill(-child.pid, "SIGKILL");
       } catch {

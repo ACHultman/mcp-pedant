@@ -7,6 +7,8 @@
 //
 // Run directly it speaks stdio: `node raw-server.mjs '{"stdoutNoise":true}'`.
 
+import { pathToFileURL } from "node:url";
+
 const MODERN = "2026-07-28";
 const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const SERVER_INFO = { name: "fixture-notes", version: "1.2.3" };
@@ -56,7 +58,11 @@ export const CLEAN_TOOLS = [
   },
 ];
 
-const PROMPTS = [{ name: "summarize_notes", description: "Summarize every saved note in a paragraph." }];
+const PROMPTS = [
+  { name: "summarize_notes", description: "Summarize every saved note in a paragraph." },
+  // Needs an argument, so the audit must leave it alone.
+  { name: "rewrite_note", description: "Rewrite one note in a given tone.", arguments: [{ name: "id", description: "Note id.", required: true }] },
+];
 const RESOURCES = [{ uri: "notes://all", name: "all-notes", description: "Every note, as one text document.", mimeType: "text/plain" }];
 
 export const HANG = Symbol("hang");
@@ -146,6 +152,29 @@ export function createRawServer(flags = {}) {
         return finish(id, era, { resources: flags.resources ?? RESOURCES }, true);
       case "resources/templates/list":
         return finish(id, era, { resourceTemplates: [] }, true);
+      case "resources/read": {
+        const resource = (flags.resources ?? RESOURCES).find((candidate) => candidate.uri === params?.uri);
+        if (!resource) {
+          if (flags.unknownResourceEmpty) return finish(id, era, { contents: [] }, true);
+          // Each era's own code for "no such resource".
+          return error(id, flags.unknownResourceCode ?? (era === "modern" ? -32602 : -32002), `Resource not found: ${String(params?.uri)}`);
+        }
+        if (flags.readFails) return error(id, -32603, "Internal error");
+        if (flags.readMalformed) return finish(id, era, { contents: [{ text: "milk" }] }, true);
+        return finish(id, era, { contents: [{ uri: resource.uri, mimeType: "text/plain", text: "n1: milk\nn2: eggs" }] }, true);
+      }
+      case "prompts/get": {
+        const prompt = (flags.prompts ?? PROMPTS).find((candidate) => candidate.name === params?.name);
+        if (!prompt) {
+          if (flags.unknownPromptAsResult) return finish(id, era, { messages: [] });
+          return error(id, flags.unknownPromptCode ?? -32602, `Unknown prompt: ${String(params?.name)}`);
+        }
+        if ((prompt.arguments ?? []).some((argument) => argument.required && params?.arguments?.[argument.name] === undefined)) {
+          return error(id, -32602, "Missing required argument");
+        }
+        if (flags.promptGetFails) return error(id, -32603, "Internal error");
+        return finish(id, era, { description: prompt.description, messages: [{ role: "user", content: { type: "text", text: "Summarize these notes: milk, eggs." } }] });
+      }
       default:
         return error(id, flags.unknownMethodCode ?? -32601, "Method not found");
     }
@@ -230,6 +259,21 @@ async function serveStdio(flags) {
     console.error("fixture: refusing to start");
     process.exit(3);
   }
+  // For the environment tests: refuse to start unless a variable is, or is not, visible.
+  if (flags.requireEnv && process.env[flags.requireEnv] === undefined) {
+    console.error(`fixture: ${flags.requireEnv} is not set`);
+    process.exit(4);
+  }
+  if (flags.forbidEnv && process.env[flags.forbidEnv] !== undefined) {
+    console.error(`fixture: ${flags.forbidEnv} leaked into my environment`);
+    process.exit(5);
+  }
+  if (flags.spawnGrandchild) {
+    // What `npx some-server` looks like from outside: a launcher with the real work one level down.
+    const { spawn } = await import("node:child_process");
+    const grandchild = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    console.error(`grandchild pid ${String(grandchild.pid)}`);
+  }
   if (flags.stdoutNoise) console.log("fixture-notes starting up...");
   if (flags.slowStartMs) await new Promise((resolve) => setTimeout(resolve, flags.slowStartMs));
   const handle = createRawServer(flags);
@@ -252,6 +296,6 @@ async function serveStdio(flags) {
   });
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await serveStdio(JSON.parse(process.argv[2] ?? "{}"));
 }

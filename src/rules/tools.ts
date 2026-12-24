@@ -288,13 +288,14 @@ export const toolRules: Rule[] = [
     severity: "medium",
     basis: "spec",
     title: "Tool declares no behaviour hints",
-    rationale: "With no annotations a client must assume the defaults: not read-only, destructive, open-world. A careful host will ask the user to confirm every call, and a careless one cannot tell your search tool from your delete tool.",
+    rationale: "With no annotations a client must assume the defaults: not read-only, destructive, open-world. A careful host will ask the user to confirm every call, and a careless one cannot tell your search tool from your delete tool. Annotations arrived in 2025-03-26. A server that negotiated something older could not have declared them, so there the label is opinion: today's hosts still assume the worst.",
     ref: `${SPEC}/schema#toolannotations`,
     fix: "Set `readOnlyHint` on tools that change nothing; on the rest set `destructiveHint`, `idempotentHint` and `openWorldHint` to what is true.",
-    check: eachTool((tool) => {
+    check: eachTool((tool, _name, evidence) => {
       const annotations = annotationsOf(tool);
       const hinted = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"].some((key) => typeof annotations[key] === "boolean");
-      return hinted ? null : { message: "No `readOnlyHint`, `destructiveHint`, `idempotentHint` or `openWorldHint`." };
+      if (hinted) return null;
+      return { message: "No `readOnlyHint`, `destructiveHint`, `idempotentHint` or `openWorldHint`.", ...(predates(evidence, "2025-03-26") ? { basis: "opinion" as const } : {}) };
     }),
   },
   {

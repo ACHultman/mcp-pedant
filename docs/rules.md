@@ -24,6 +24,10 @@ A rule costs its full weight once, a third of it for each further hit, and never
 | [`protocol/unsupported-version-accepted`](#protocolunsupported-version-accepted) | medium | spec-must |
 | [`protocol/unknown-method`](#protocolunknown-method) | low | spec |
 | [`protocol/reserved-error-code`](#protocolreserved-error-code) | medium | spec-must |
+| [`resource/read-failed`](#resourceread-failed) | medium | opinion |
+| [`resource/unknown-uri-not-error`](#resourceunknown-uri-not-error) | medium | spec-must |
+| [`prompt/get-failed`](#promptget-failed) | medium | opinion |
+| [`prompt/unknown-name-not-error`](#promptunknown-name-not-error) | low | spec-should |
 | [`server/instructions-missing`](#serverinstructions-missing) | info | opinion |
 | [`prompt/description-missing`](#promptdescription-missing) | low | opinion |
 | [`resource/description-missing`](#resourcedescription-missing) | info | opinion |
@@ -168,7 +172,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic#resul
 
 **Cacheable results carry no caching hints.** Severity: medium. The spec says MUST.
 
-`server/discover` and the list results must include `ttlMs` (>= 0) and `cacheScope`. Without them a client either refetches every time or guesses.
+`server/discover`, the list results and `resources/read` must include `ttlMs` (>= 0) and `cacheScope`. Without them a client either refetches every time or guesses.
 
 > Servers MUST include caching hints on results with resultType: "complete" returned by the following operations:
 >
@@ -178,7 +182,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic#resul
 >
 > <https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching>
 
-Fix: Return `ttlMs` and `cacheScope` ("public" or "private") on discover and list results.
+Fix: Return `ttlMs` and `cacheScope` ("public" or "private") on discover, list and `resources/read` results.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching#cacheable-results>
 
@@ -263,6 +267,62 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/trans
 Fix: Use a standard JSON-RPC code, or allocate application codes outside -32768 to -32000.
 
 Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic#error-codes>
+
+## resource/read-failed
+
+**A listed resource cannot be read.** Severity: medium. My opinion. The rationale is the argument.
+
+`resources/list` is a menu. I read the first few items on it, with the URIs the server itself gave me, and one did not come back. A host that shows this resource to a user is showing a dead link.
+
+Fix: Make every listed resource readable, or stop listing the ones that are not.
+
+Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/resources#reading-resources>
+
+## resource/unknown-uri-not-error
+
+**A resource that does not exist is not reported as -32602.** Severity: medium. The spec says MUST.
+
+A read of a URI the server does not have must fail with -32602, and must not come back as an empty `contents`: empty is also what a real, empty resource looks like. Revisions before 2026-07-28 asked for -32002 and only as a SHOULD, so a server that speaks only those is held to less: any error will do, and an empty result is a low opinion. A result with content is not judged at all. Some servers answer every URI on purpose.
+
+> If the requested resource does not exist, servers MUST return a JSON-RPC error with code -32602 (Invalid Params).
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/resources>
+
+> Servers MUST NOT return an empty contents array for a non-existent resource.
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/resources>
+
+Fix: Answer `resources/read` for an unknown URI with JSON-RPC error -32602.
+
+Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/resources#error-handling>
+
+## prompt/get-failed
+
+**A listed prompt cannot be fetched.** Severity: medium. My opinion. The rationale is the argument.
+
+I fetch each of the first few listed prompts that need no arguments, by the name the server listed. One that fails is a menu item that does nothing when picked.
+
+Fix: Make `prompts/get` work for every prompt in `prompts/list`. If the prompt needs an argument, mark it `required`.
+
+Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/prompts#getting-a-prompt>
+
+## prompt/unknown-name-not-error
+
+**An unknown prompt name is not answered with -32602.** Severity: low. The spec says SHOULD.
+
+Servers should answer an invalid prompt name with JSON-RPC error -32602. A result, or some other code, leaves a client unable to tell a typo from a server fault.
+
+> Servers SHOULD return standard JSON-RPC errors for common failure cases:
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/prompts>
+
+> Invalid prompt name: -32602 (Invalid params)
+>
+> <https://modelcontextprotocol.io/specification/2026-07-28/server/prompts>
+
+Fix: Answer `prompts/get` for a name you do not list with JSON-RPC error -32602.
+
+Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/prompts#error-handling>
 
 ## server/instructions-missing
 
@@ -380,7 +440,7 @@ Reference: <https://ts.sdk.modelcontextprotocol.io/v2/servers/tools>
 
 **Tool declares no behaviour hints.** Severity: medium. The spec states the fact; that it deserves a finding is my call.
 
-With no annotations a client must assume the defaults: not read-only, destructive, open-world. A careful host will ask the user to confirm every call, and a careless one cannot tell your search tool from your delete tool.
+With no annotations a client must assume the defaults: not read-only, destructive, open-world. A careful host will ask the user to confirm every call, and a careless one cannot tell your search tool from your delete tool. Annotations arrived in 2025-03-26. A server that negotiated something older could not have declared them, so there the label is opinion: today's hosts still assume the worst.
 
 Fix: Set `readOnlyHint` on tools that change nothing; on the rest set `destructiveHint`, `idempotentHint` and `openWorldHint` to what is true.
 

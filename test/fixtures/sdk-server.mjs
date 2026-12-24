@@ -1,5 +1,6 @@
 // A small, careful server built on the official SDK the way its docs say to.
 // The audit must find nothing above "info" here: a finding would be mine.
+import { pathToFileURL } from "node:url";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
@@ -59,9 +60,20 @@ export function createSdkServer() {
       return { content: [{ type: "text", text: JSON.stringify({ added: true }) }], structuredContent: { added: true } };
     },
   );
+
+  server.registerResource(
+    "catalog",
+    "catalog://all",
+    { description: "The whole catalog, one product per line.", mimeType: "text/plain" },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/plain", text: catalog.map((product) => `${product.name}: ${String(product.price)}`).join("\n") }] }),
+  );
+
+  server.registerPrompt("describe_catalog", { description: "Describe the catalog to a customer in two sentences." }, async () => ({
+    messages: [{ role: "user", content: { type: "text", text: "Describe this catalog to a customer in two sentences." } }],
+  }));
   return server;
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   serveStdio(createSdkServer);
 }

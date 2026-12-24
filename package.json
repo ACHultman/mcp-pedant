@@ -44,6 +44,7 @@
     "test": "vitest run",
     "docs:rules": "node scripts/gen-rules-doc.mjs",
     "check:refs": "node scripts/check-refs.mjs",
+    "dogfood": "node scripts/dogfood.mjs",
     "self-audit": "node dist/cli.js --fail-on medium -- node dist/server-main.js",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run self-audit",
     "prepare": "npm run build"
@@ -52,10 +53,12 @@
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "ajv": "^8.17.1",
+    "cross-spawn": "^7.1.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/cross-spawn": "^6.0.6",
     "@types/node": "^22.19.0",
     "eslint": "^10.17.0",
     "typescript": "^6.0.3",
