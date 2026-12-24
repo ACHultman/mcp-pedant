@@ -1,13 +1,25 @@
 # mcp-pedant
 
+[![CI](https://github.com/ACHultman/mcp-pedant/actions/workflows/ci.yml/badge.svg)](https://github.com/ACHultman/mcp-pedant/actions/workflows/ci.yml)
+
 A code review for your MCP server from someone who has actually read the spec.
 
-Point it at a server. It connects as a client, reads what the server declares, pokes it carefully, and writes down what it would say in review. Every finding names a rule, the reason, the fix, and the page of the spec or SDK docs it comes from. It is deterministic. It calls no model, needs no API key, and sends nothing anywhere.
+Point it at a server. It connects as a client, reads what the server declares, pokes it carefully, and writes down what it would say in review. Every finding names a rule, the reason, the fix, and the page of the spec or SDK docs it comes from. Rules that claim the spec's authority quote the sentence. It is deterministic. It calls no model, needs no API key, and sends nothing anywhere.
+
+```sh
+# a stdio server: everything after -- is the command
+npx -y github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js
+
+# a Streamable HTTP endpoint
+npx -y github:ACHultman/mcp-pedant#v0.2.0 https://example.com/mcp
+```
+
+Node 22 or later. It is not on npm; it installs from GitHub and builds on install. npm 12 needs `--allow-git=root`. More under [Use it](#use-it).
 
 This is the official filesystem reference server, unedited:
 
 ```
-$ mcp-pedant -- npx -y @modelcontextprotocol/server-filesystem .
+$ mcp-pedant -- npx -y @modelcontextprotocol/server-filesystem@2.5.0 .
 
 secure-filesystem-server 2.5.0  stdio, 2026-07-28 + 2025-11-25
 Grade A  94/100  0 high, 0 medium, 2 low, 2 info
@@ -21,14 +33,16 @@ LOW    Description says what the tool does, not when to call it  tool/descriptio
   ref  https://modelcontextprotocol.io/specification/2026-07-28/server/tools#user-interaction-model
 
 LOW    Free-text and array inputs with no declared bounds  tools/inputs-unbounded [opinion]
-  - 6 parameters with no limit: `read_multiple_files.paths`, `write_file.content`,
-    `append_file.content`, `edit_file.edits`, `directory_tree.excludePatterns`,
+  - 8 parameters with no limit: `read_multiple_files.paths`, `write_file.content`,
+    `append_file.content`, `edit_file.edits`, `edit_file.edits[].oldText`,
+    `edit_file.edits[].newText`, `directory_tree.excludePatterns`,
     `search_files.excludePatterns`.
-  why  Servers must validate tool input. A limit that exists only in the handler is one the
-       model discovers by hitting it; a limit that exists nowhere is a model pasting a whole
-       file into `query`. I only look at arrays and at strings whose name or description says
-       free text (`query`, `content`, a description asking for a sentence), and report once per
-       server: it is a habit, not a list of bugs.
+  why  The spec says servers must validate tool input; it does not say the limits have to be
+       declared, and that part is mine. A limit that exists only in the handler is one the model
+       discovers by hitting it; a limit that exists nowhere is a model pasting a whole file into
+       `query`. I only look at arrays and at strings whose name or description says free text
+       (`query`, `content`, a description asking for a sentence), at any depth the schema nests
+       them, and report once per server: it is a habit, not a list of bugs.
   fix  Declare `maxLength` on the strings and `maxItems` on the arrays, with the limits the
        handler already enforces.
   ref  https://modelcontextprotocol.io/specification/2026-07-28/server/tools#security-considerations
@@ -49,7 +63,7 @@ INFO   Parameterless tool accepts any object  tool/no-params-open-schema [spec]
   ref  https://modelcontextprotocol.io/specification/2026-07-28/server/tools#tool
 
 What I did
-  Connected over stdio speaking 2026-07-28 and 2025-11-25, first reply after 520 ms.
+  Connected over stdio speaking 2026-07-28 and 2025-11-25, first reply after 676 ms.
   Read 18 tools, 0 prompts and 1 resource.
   Called with no arguments, because they are declared read-only: list_allowed_directories.
   Sent arguments their own schema rejects: read_file, read_text_file, read_media_file,
@@ -65,7 +79,9 @@ Solid. What is left is the kind of thing that gets fixed on a Friday.
 
 That is a good server, and it still lost six points. That is the idea. Both findings that cost points are tagged `[opinion]`, because they are mine and not the spec's. The last section says exactly what was run against the server and what was not.
 
-My own servers get the same treatment. [receipts-mcp](https://github.com/ACHultman/receipts-mcp) scored 97: its handler caps a claim at 500 characters and its schema never mentions it.
+My own servers get the same treatment. [receipts-mcp](https://github.com/ACHultman/receipts-mcp) scored 97: its handler capped a claim at 500 characters and its schema never mentioned it. [The fix](https://github.com/ACHultman/receipts-mcp/commit/5ae92d00a54365649abdb510733a957f32ed1cbe) moved the limits into the schema. It and [too-loud](https://github.com/ACHultman/too-loud) now run this audit in their own CI.
+
+Writing a server and want the short version? [What a careful MCP server looks like](docs/careful-server.md) is the rules as a checklist.
 
 ## Why
 
@@ -78,15 +94,16 @@ These are review comments. So I wrote the reviewer.
 Node 22 or later. It is not on npm; it installs from GitHub and builds on install.
 
 ```sh
-# a stdio server: everything after -- is the command
-npx -y github:ACHultman/mcp-pedant -- node dist/index.js
+npx -y github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js
+npx -y github:ACHultman/mcp-pedant#v0.2.0 --header "Authorization: Bearer $TOKEN" https://example.com/mcp
 
-# a Streamable HTTP endpoint
-npx -y github:ACHultman/mcp-pedant https://example.com/mcp
-npx -y github:ACHultman/mcp-pedant --header "Authorization: Bearer $TOKEN" https://example.com/mcp
+# npm 12 refuses git specs unless told otherwise
+npx -y --allow-git=root github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js
 ```
 
-npm 12 refuses git dependencies unless you pass `--allow-git=all`. The first run clones and compiles. See [Install notes](#install-notes) for the measured numbers.
+Pin a tag, as above. The rules change between releases, and a pinned tag makes a green run mean the same thing next month. Leave the `#v0.2.0` off and you get `main`.
+
+Do not pin a full 40-character commit SHA in an `npx` git spec. npm 10, which is what Node 22 ships, fails on it with "GitFetcher requires an Arborist constructor to pack a tarball". A tag works on npm 10, 11 and 12, and so does a 12-character short SHA (`#4198c76f6935`). See [Install notes](#install-notes) for what I measured.
 
 Useful flags:
 
@@ -94,7 +111,8 @@ Useful flags:
 | --- | --- |
 | `--static` | Read the declared surface only. Call no tool, send no probe. |
 | `--probe-writes` | Also send schema-invalid arguments to tools that are not declared read-only. |
-| `--json`, `--markdown` | The report as JSON or markdown. |
+| `--json`, `--markdown`, `--sarif` | The report as JSON, markdown or SARIF 2.1.0. |
+| `--summary-file <path>`, `--sarif-file <path>` | Also write the markdown or SARIF report to a file. |
 | `--fail-on <severity>` | Exit 1 at or above `high` (default), `medium`, `low` or `info`. `never` always exits 0. |
 | `--disable <ids>` | Comma-separated rule ids. `tool/*` disables a category. |
 | `--evidence` | Print the raw record the rules ran on. For when you think I am wrong. |
@@ -122,23 +140,57 @@ There is a composite action in this repository. Build your server first, then:
 - uses: actions/setup-node@v4
   with:
     node-version: 22
-- uses: ACHultman/mcp-pedant@main
+- uses: ACHultman/mcp-pedant@v0
   with:
     target: node dist/index.js
     fail-on: medium
 ```
 
-`target` is a URL or a command. The command is split on whitespace and never passed through a shell. The report is also written to the job summary. Pin a commit SHA instead of `main` if you want the rules to hold still.
+`target` is a URL or a command. The command is split on whitespace and never passed through a shell. The report is written to the job summary as markdown.
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `target` | required | URL, or the command that starts a stdio server. |
+| `fail-on` | `high` | Fail the step at or above this severity. `never` never fails. |
+| `pass-env` | none | Variables to hand the server, comma or space separated, or `all`. The server does not see the job's environment otherwise. |
+| `sarif-file` | none | Also write SARIF to this path. |
+| `sarif-anchor` | `package.json` | The repository file SARIF results are attached to. |
+| `args` | none | Extra flags, for example `--static`. |
+
+**Which ref to use.** `v0` is a moving tag. It is moved to each `0.x.y` release by the release workflow, so `@v0` gets new rules as they ship, and a new rule can turn a green job red. That is the trade. If you want the rules to hold still, pin a release tag (`@v0.2.0`) or a full commit SHA, which Actions handles fine; the npm problem with full SHAs above does not apply to `uses:`. When there is a `1.0.0` there will be a `v1`, and `v0` will stop moving. Release tags are never moved.
+
+**Code scanning.** To get findings into the Security tab, write SARIF and upload it:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  # ... checkout, setup-node, build ...
+  - uses: ACHultman/mcp-pedant@v0
+    with:
+      target: node dist/index.js
+      fail-on: never
+      sarif-file: mcp-pedant.sarif
+      sarif-anchor: src/server.ts
+  - uses: github/codeql-action/upload-sarif@v3
+    if: always()
+    with:
+      sarif_file: mcp-pedant.sarif
+      category: mcp-pedant
+```
+
+Code scanning insists on a file and a line for every result. A finding about a running server has neither, so every result is pinned to line 1 of `sarif-anchor`. Pick the file where your tools are registered. High findings upload as errors, medium as warnings, low and info as notes. The basis travels in each result's message and properties.
 
 ### As an MCP server
 
 The same audit is available as tools, so an agent building a server can review its own work.
 
 ```sh
-claude mcp add pedant -- npx -y -p github:ACHultman/mcp-pedant mcp-pedant-server
+claude mcp add pedant -- npx -y -p github:ACHultman/mcp-pedant#v0.2.0 mcp-pedant-server
 
 # npm 12
-claude mcp add pedant -- npx -y --allow-git=all -p github:ACHultman/mcp-pedant mcp-pedant-server
+claude mcp add pedant -- npx -y --allow-git=root -p github:ACHultman/mcp-pedant#v0.2.0 mcp-pedant-server
 ```
 
 | Tool | What it does |
@@ -147,7 +199,9 @@ claude mcp add pedant -- npx -y --allow-git=all -p github:ACHultman/mcp-pedant m
 | `list_rules` | Every rule, optionally filtered by severity. |
 | `explain_rule` | One rule in full: rationale, fix, reference. |
 
-HTTP credentials for audited servers come from the `MCP_PEDANT_HEADERS` environment variable, never from tool arguments. I have a rule about that.
+HTTP credentials for audited servers come from the `MCP_PEDANT_HEADERS` environment variable, never from tool arguments. I have a rule about that. `audit_server` takes `pass_env`, a list of variable names, for a command that needs something from the environment; the values never pass through the model.
+
+Each release also carries an MCP Bundle (`mcp-pedant-<version>.mcpb`) of the server mode, for hosts that install those, and the `server.json` that describes it to the [MCP Registry](https://modelcontextprotocol.io/registry/about). It is not listed in the registry yet.
 
 The server mode audits itself in CI and has to come back with no findings.
 
@@ -287,30 +341,42 @@ So this is not the first, and I am not going to pretend. What it does that I cou
 
 - It is TypeScript and Node only. One `npx`, no Python.
 - It talks to the server over the raw wire in both protocol eras, so findings quote what was actually sent back.
+- Rules that say MUST or SHOULD quote the sentence, and a finding is labelled down when the server only speaks a revision older than the sentence.
 - Its rules lean toward the tool surface as a model experiences it: when to call, declared bounds, credentials in arguments, JSON hidden in strings.
 - It runs as an MCP server, so the agent writing your server can be the one who gets reviewed.
 - It writes a review, in sentences, and says what it did not look at.
 
 ## Install notes
 
-Measured once on my machine (Mac, Node 24), not a benchmark:
+Measured on my machine (Mac, Node 24), not a benchmark:
 
 - `npx -y github:ACHultman/mcp-pedant --version` with an empty npm cache: about 9 seconds. That is a clone, a dependency install and a TypeScript build. With a warm cache: about 2 seconds.
-- npm 12 refuses git specs by default (`EALLOWGIT`). Add the flag: `npx -y --allow-git=all github:ACHultman/mcp-pedant ...`. npm 11 needs nothing.
 - An audit of a local Node server takes one to two seconds. Most of an `npx`-launched audit is the other server's own startup.
 - The installed tree is about 33 MB, nearly all of it the MCP SDK, Zod and Ajv.
+
+What each npm does with a git spec, run from an empty cache against this repository:
+
+| npm | `#v0.1.0` (tag) | `#4198c76f6935` (12 characters) | full 40-character SHA |
+| --- | --- | --- | --- |
+| 10.9.11 (Node 22) | works | works | fails: "GitFetcher requires an Arborist constructor to pack a tarball" |
+| 11.17.0 | works | works | works |
+| 12.2.3 | works with `--allow-git=root` | not tried | works with `--allow-git=root` |
+
+npm 12 refuses git specs by default ("Fetching packages of type "git" have been disabled"). `--allow-git=root` is enough for `npx github:owner/repo`; `--allow-git=all` also works and allows more than this needs.
 
 ## Development
 
 ```sh
 npm install
 npm run check        # lint, typecheck, tests, build, self-audit
+npm run check:refs   # every link resolves, every quoted sentence is still in the spec (network)
+npm run dogfood      # audit nine reference servers; a MUST finding there is my bug (network)
 node scripts/mutate.mjs 40   # flip operators in the rules, see if the tests notice
 ```
 
 Rules are pure functions over a recorded `Evidence` object. All the I/O happens first, in `src/collect.ts`; the rules in `src/rules/` never touch the network. Each rule is tested against a fixture server that commits exactly one sin, and the test requires that rule and no other to fire. The same fixtures run over a real child process and a real HTTP socket.
 
-If a rule is wrong about the spec, that is the worst kind of bug this project can have. Open an issue with the output of `--evidence`.
+If a rule is wrong about the spec, that is the worst kind of bug this project can have. Open an issue with the output of `--evidence`. [CONTRIBUTING.md](CONTRIBUTING.md) says what a new rule needs, [SECURITY.md](SECURITY.md) says how to report a vulnerability and what the threat model is, and [CHANGELOG.md](CHANGELOG.md) says what changed.
 
 ## Licence
 
