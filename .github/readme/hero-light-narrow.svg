@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="469" height="986" viewBox="0 0 469 986" role="img" aria-label="Terminal output of mcp-pedant auditing secure-filesystem-server 2.5.0: grade A, 94 out of 100, with 2 low and 2 info findings. The first finding is shown in full with its reason, its fix and a link to the spec, followed by the list of what the audit did.">
+<title>Terminal output of mcp-pedant auditing secure-filesystem-server 2.5.0: grade A, 94 out of 100, with 2 low and 2 info findings. The first finding is shown in full with its reason, its fix and a link to the spec, followed by the list of what the audit did.</title>
+<rect x="0.5" y="0.5" width="468" height="985" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M1 34V8.5a7.5 7.5 0 0 1 7.5-7.5h452a7.5 7.5 0 0 1 7.5 7.5V34z" fill="#f6f8fa"/>
+<path d="M1 34.5h467" stroke="#d1d9e0"/>
+<circle cx="20" cy="17.5" r="5" fill="#c8d1da"/><circle cx="38" cy="17.5" r="5" fill="#c8d1da"/><circle cx="56" cy="17.5" r="5" fill="#c8d1da"/>
+<g font-family='ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace' font-size="13" fill="#1f2328">
+<text x="234.5" y="22" text-anchor="middle" font-size="12" fill="#59636e">mcp-pedant</text>
+<text x="16" y="64" fill="#59636e">$</text><text x="31.6" y="64" textLength="78" font-weight="bold">mcp-pedant</text><text x="117.4" y="64" textLength="70.2" fill="#59636e">-- npx -y</text>
+<text x="31.6" y="84" textLength="366.6" fill="#59636e">@modelcontextprotocol/server-filesystem@2.5.0 .</text>
+<text x="16" y="124" textLength="78" font-weight="bold">mcp-pedant</text><text x="101.8" y="124" textLength="39">0.2.0</text><text x="156.4" y="124" textLength="46.8" fill="#59636e">npx -y</text>
+<text x="16" y="144" textLength="366.6" fill="#59636e">@modelcontextprotocol/server-filesystem@2.5.0 .</text>
+<text x="16" y="184" textLength="234" font-weight="bold">secure-filesystem-server 2.5.0</text><text x="265.6" y="184" textLength="148.2" fill="#59636e">stdio, 2026-07-28 +</text>
+<text x="16" y="204" textLength="78" fill="#59636e">2025-11-25</text>
+<text x="16" y="224" textLength="54.6" font-weight="bold">Grade A</text><text x="86.2" y="224" textLength="46.8">94/100</text><text x="148.6" y="224" textLength="241.8" fill="#59636e">0 high, 0 medium, 2 low, 2 info</text>
+<text x="16" y="264" textLength="23.4" fill="#1b7c83">LOW</text><text x="70.6" y="264" textLength="374.4" font-weight="bold">Description says what the tool does, not when to</text>
+<text x="70.6" y="284" textLength="54.6" font-weight="bold">call it</text><text x="140.8" y="284" textLength="265.2" fill="#59636e">tool/description-no-usage-guidance</text>
+<text x="70.6" y="304" textLength="70.2" fill="#59636e">[opinion]</text>
+<text x="31.6" y="324" textLength="397.8">- read_file: Nothing about when to use it, when not</text>
+<text x="47.2" y="344" textLength="202.8">to, or what it depends on.</text>
+<text x="31.6" y="364" textLength="23.4" fill="#59636e">why</text><text x="70.6" y="364" textLength="374.4">Tools are model-controlled: the model decides to</text>
+<text x="70.6" y="384" textLength="382.2">call one from its description alone. A label gets</text>
+<text x="70.6" y="404" textLength="382.2">a tool called at the wrong time, or never. I look</text>
+<text x="70.6" y="424" textLength="358.8">for any phrasing about when, when not, or what</text>
+<text x="70.6" y="444" textLength="374.4">must be true first, and only complain when there</text>
+<text x="70.6" y="464" textLength="62.4">is none.</text>
+<text x="31.6" y="484" textLength="23.4" fill="#59636e">fix</text><text x="70.6" y="484" textLength="374.4">Add a sentence that starts "Use when" or "Do not</text>
+<text x="70.6" y="504" textLength="304.2">use for", or name what to call instead.</text>
+<text x="31.6" y="524" textLength="23.4" fill="#59636e">ref</text><text x="70.6" y="524" textLength="382.2">https://modelcontextprotocol.io/specification/202</text>
+<text x="70.6" y="544" textLength="335.4">6-07-28/server/tools#user-interaction-model</text>
+<text x="16" y="584" textLength="23.4" fill="#1b7c83">LOW</text><text x="70.6" y="584" textLength="335.4" font-weight="bold">Free-text and array inputs with no declared</text>
+<text x="70.6" y="604" textLength="46.8" font-weight="bold">bounds</text><text x="133" y="604" textLength="249.6" fill="#59636e">tools/inputs-unbounded [opinion]</text>
+<text x="16" y="624" textLength="23.4" fill="#59636e">...</text>
+<text x="16" y="664" textLength="31.2" fill="#59636e">INFO</text><text x="70.6" y="664" textLength="171.6" font-weight="bold">No server instructions</text>
+<text x="70.6" y="684" textLength="288.6" fill="#59636e">server/instructions-missing [opinion]</text>
+<text x="16" y="704" textLength="23.4" fill="#59636e">...</text>
+<text x="16" y="744" textLength="31.2" fill="#59636e">INFO</text><text x="70.6" y="744" textLength="288.6" font-weight="bold">Parameterless tool accepts any object</text>
+<text x="70.6" y="764" textLength="257.4" fill="#59636e">tool/no-params-open-schema [spec]</text>
+<text x="16" y="784" textLength="23.4" fill="#59636e">...</text>
+<text x="16" y="824" textLength="78" font-weight="bold">What I did</text>
+<text x="31.6" y="844" textLength="343.2">Connected over stdio speaking 2026-07-28 and</text>
+<text x="31.6" y="864" textLength="288.6">2025-11-25, first reply after 506 ms.</text>
+<text x="31.6" y="884" textLength="312">Read 18 tools, 0 prompts and 1 resource.</text>
+<text x="16" y="904" textLength="23.4" fill="#59636e">...</text>
+<text x="16" y="944" textLength="436.8">Solid. What is left is the kind of thing that gets fixed</text>
+<text x="16" y="964" textLength="93.6">on a Friday.</text>
+</g>
+</svg>

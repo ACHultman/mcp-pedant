@@ -49,7 +49,8 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run self-audit",
     "prepare": "npm run build",
     "docs:checklist": "node scripts/gen-checklist-doc.mjs",
-    "mcpb": "node scripts/build-mcpb.mjs"
+    "mcpb": "node scripts/build-mcpb.mjs",
+    "hero": "node scripts/render-hero.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
