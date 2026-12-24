@@ -4,7 +4,8 @@ name: Release
 #   1. Refuses a tag that disagrees with package.json.
 #   2. Moves the major tag (v0, later v1) to the release, so
 #      `uses: ACHultman/mcp-pedant@v0` follows it.
-#   3. Builds the MCP Bundle and attaches it to the release.
+#   3. Builds the MCP Bundle and the registry's server.json for it, and
+#      attaches both to the release. Nothing is published to a registry.
 #   4. Uses the action from the moved tag, as another repository would.
 on:
   release:
@@ -45,7 +46,9 @@ jobs:
         run: |
           node scripts/build-mcpb.mjs "mcp-pedant-${TAG#v}.mcpb"
           shasum -a 256 "mcp-pedant-${TAG#v}.mcpb" | tee -a "$GITHUB_STEP_SUMMARY"
-          gh release upload "$TAG" "mcp-pedant-${TAG#v}.mcpb" --clobber
+          curl -fsSL --retry 3 -o server.schema.json https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json
+          node scripts/validate-json.mjs server.schema.json server.json
+          gh release upload "$TAG" "mcp-pedant-${TAG#v}.mcpb" server.json --clobber
 
   # The action as another repository sees it: fetched by tag, no checkout of
   # this repository, building itself on first use.

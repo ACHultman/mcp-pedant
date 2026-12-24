@@ -9,7 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const MCPB_CLI = "@anthropic-ai/mcpb@2.1.2";
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
@@ -63,4 +63,27 @@ execFileSync(npx, ["-y", MCPB_CLI, "validate", join(stage, "manifest.json")], { 
 execFileSync(npx, ["-y", MCPB_CLI, "pack", stage, out], { stdio: "inherit", shell });
 
 const sha256 = createHash("sha256").update(readFileSync(out)).digest("hex");
-console.log(`\n${out}\nsha256 ${sha256}`);
+
+// The registry entry for this exact file. It cannot live in the repository:
+// it names the hash of an artifact built from the repository.
+const serverJson = {
+  $schema: "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  name: pkg.mcpName,
+  title: "mcp-pedant",
+  description: manifest.description,
+  version: pkg.version,
+  websiteUrl: "https://github.com/ACHultman/mcp-pedant",
+  repository: { url: "https://github.com/ACHultman/mcp-pedant", source: "github" },
+  packages: [
+    {
+      registryType: "mcpb",
+      identifier: `https://github.com/ACHultman/mcp-pedant/releases/download/v${pkg.version}/${basename(out)}`,
+      version: pkg.version,
+      fileSha256: sha256,
+      transport: { type: "stdio" },
+    },
+  ],
+};
+const serverJsonPath = join(dirname(out), "server.json");
+writeFileSync(serverJsonPath, `${JSON.stringify(serverJson, null, 2)}\n`);
+console.log(`\n${out}\nsha256 ${sha256}\n${serverJsonPath}`);

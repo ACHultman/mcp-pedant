@@ -6,3 +6,4 @@ coverage
 build/
 *.mcpb
 *.sarif
+/server.json
