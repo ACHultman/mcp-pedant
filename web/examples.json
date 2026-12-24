@@ -1,0 +1,5 @@
+[
+  { "url": "https://hultman.dev/api/mcp", "label": "hultman.dev/api/mcp", "note": "the author's own" },
+  { "url": "https://learn.microsoft.com/api/mcp", "label": "learn.microsoft.com/api/mcp", "note": "Microsoft Learn docs" },
+  { "url": "https://docs.mcp.cloudflare.com/mcp", "label": "docs.mcp.cloudflare.com/mcp", "note": "Cloudflare docs" }
+]

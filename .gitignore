@@ -7,3 +7,6 @@ build/
 *.mcpb
 *.sarif
 /server.json
+site
+test-results
+playwright-report

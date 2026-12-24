@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="%CSP%">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>mcp-pedant: review an MCP server from your browser</title>
+<meta name="description" content="Paste the URL of a remote MCP server and get a graded review: every finding names a rule, the reason, the fix and the sentence of the spec it rests on. Runs entirely in your browser.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css?v=%ASSET_V%">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the form</a>
+<header class="top">
+  <a class="wordmark" href="./">mcp-pedant</a>
+  <nav aria-label="Site">
+    <a href="rules/">Rules</a>
+    <a href="https://github.com/ACHultman/mcp-pedant">Source</a>
+  </nav>
+</header>
+<main id="main">
+  <h1>A code review for your MCP server, from someone who has read the spec.</h1>
+  <p class="lede">Paste the URL of a Streamable HTTP server. This page connects to it as a client, reads what it declares, pokes it carefully, and writes down what it would say in review. It is deterministic and calls no model.</p>
+
+  <noscript><p class="notice">This page is a program: the audit runs here, in your browser, and needs JavaScript to do it. Without it, the <a href="https://github.com/ACHultman/mcp-pedant#use-it">CLI</a> does the same job from a terminal, and the <a href="rules/">rules</a> are plain HTML.</p></noscript>
+  <form id="audit-form" novalidate>
+    <label for="url">Server URL</label>
+    <div class="row">
+      <input id="url" name="url" type="url" inputmode="url" placeholder="https://example.com/mcp" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="url-error privacy" required>
+      <button id="submit" type="submit" class="primary">Audit</button>
+      <button id="cancel" type="button" hidden>Cancel</button>
+    </div>
+    <p id="url-error" class="error" role="alert" hidden></p>
+    <p id="linked" class="notice" hidden>This link names a server. Nothing is sent until you press Audit.</p>
+    <div class="examples">
+      <span class="label" id="examples-label">Servers that answer a browser</span>
+      <ul aria-labelledby="examples-label">
+%EXAMPLES%
+      </ul>
+    </div>
+
+    <details id="header-details">
+      <summary>The server needs a header</summary>
+      <div class="pair">
+        <div>
+          <label for="header-name">Name</label>
+          <input id="header-name" type="text" value="Authorization" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="grow">
+          <label for="header-value">Value</label>
+          <input id="header-value" type="password" placeholder="Bearer &hellip;" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="header-error header-note">
+        </div>
+      </div>
+      <p id="header-error" class="error" role="alert" hidden></p>
+      <p id="header-note" class="small">It goes with each request, straight from this tab to the server you typed, and nowhere else. It is held in memory until you reload or close the page. It is never stored, never put in a link and never written into a report.</p>
+      <p class="small warning"><strong>Do not paste production credentials into a website, including this one.</strong> Use a short-lived or read-only token, or run the CLI, where the token never leaves your terminal.</p>
+    </details>
+
+    <p class="remember"><label><input id="remember" type="checkbox"> Keep a list of recent URLs in this browser</label></p>
+    <div id="recent" class="recent" hidden></div>
+  </form>
+
+  <section id="progress" class="progress" aria-labelledby="progress-title" hidden>
+    <h2 id="progress-title">Auditing</h2>
+    <p id="progress-now" role="status" aria-live="polite"></p>
+    <ol id="progress-log"></ol>
+    <p id="progress-count" class="small"></p>
+  </section>
+
+  <section id="result" aria-label="Report" hidden></section>
+
+  <section class="terms" aria-labelledby="terms-title">
+    <h2 id="terms-title">What this page does, said plainly</h2>
+    <dl>
+      <dt>Where it runs</dt>
+      <dd id="privacy">In your browser. Requests go from this tab straight to the server you name. There is no backend: no server of mine fetches anything, so none of mine sees the URL, the header or the report.</dd>
+      <dt>What it calls</dt>
+      <dd>It lists everything. It calls only tools the server declares read-only, with no arguments or with arguments their own schema rejects, and it reads the first few listed resources and prompts. Nothing that is not declared read-only is called. The report says what was and was not exercised.</dd>
+      <dt>What it cannot see</dt>
+      <dd>A page is shown less than a terminal: it cannot start a stdio server, cannot choose its own <code>Origin</code>, and reads only what the server's CORS policy allows. Every report lists what that left out. Many servers do not answer browsers at all; for those it says so and gives you the command that will work.</dd>
+      <dt>What it keeps</dt>
+      <dd>Nothing, unless you tick the box above, which keeps a list of URLs in this browser's local storage until you clear it. No analytics, no cookies, no fonts or scripts from anywhere else.</dd>
+    </dl>
+    <p>The same engine runs as a <a href="https://github.com/ACHultman/mcp-pedant#use-it">CLI, a GitHub Action and an MCP server</a>. Those can audit stdio servers and everything a browser is not shown.</p>
+  </section>
+</main>
+<footer class="bottom">
+  <p>mcp-pedant %VERSION%, built from <a href="https://github.com/ACHultman/mcp-pedant/commit/%COMMIT%">%COMMIT_SHORT%</a>. <a href="https://github.com/ACHultman/mcp-pedant/blob/main/LICENSE">MIT</a>. By <a href="https://hultman.dev">Adam Hultman</a>.</p>
+  <p class="small">%SIZES%</p>
+</footer>
+<script src="assets/main.js?v=%ASSET_V%"></script>
+</body>
+</html>

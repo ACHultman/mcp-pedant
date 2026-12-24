@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--
+  This document is only ever loaded in a sandboxed iframe without
+  allow-same-origin. It may evaluate code, because Ajv compiles a JSON Schema
+  to a function and the rules need Ajv to agree with the CLI. It may not load,
+  connect to or embed anything: every request it wants is a message to the
+  page that framed it.
+-->
+<meta http-equiv="Content-Security-Policy" content="%ENGINE_CSP%">
+<title>mcp-pedant engine</title>
+</head>
+<body>
+<script src="assets/engine.js?v=%ASSET_V%"></script>
+</body>
+</html>
