@@ -1,0 +1,64 @@
+{
+  "name": "mcp-pedant",
+  "version": "0.1.0",
+  "description": "A code review for your MCP server from someone who has actually read the spec. Connects as a real client, probes safely, grades the result.",
+  "license": "MIT",
+  "author": "Adam Hultman",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ACHultman/mcp-pedant.git"
+  },
+  "homepage": "https://github.com/ACHultman/mcp-pedant#readme",
+  "bugs": "https://github.com/ACHultman/mcp-pedant/issues",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "linter",
+    "audit",
+    "conformance",
+    "developer-tools"
+  ],
+  "type": "module",
+  "bin": {
+    "mcp-pedant": "dist/cli.js",
+    "mcp-pedant-server": "dist/server-main.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "action.yml"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "docs:rules": "node scripts/gen-rules-doc.mjs",
+    "self-audit": "node dist/cli.js --fail-on medium -- node dist/server-main.js",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run self-audit",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "ajv": "^8.17.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.19.0",
+    "eslint": "^10.17.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
