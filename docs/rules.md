@@ -64,7 +64,7 @@ A rule costs its full weight once, a third of it for each further hit, and never
 
 ## era/legacy-only
 
-**Speaks only the handshake-era protocol.** Severity: low. Follows from the spec or its schema.
+**Speaks only the handshake-era protocol.** Severity: low. The spec states the fact; that it deserves a finding is my call.
 
 The current revision is 2026-07-28: stateless, no `initialize`, version and capabilities on every request. This server answers `initialize` and nothing newer. That is still supported, and it is the older of two eras.
 
@@ -74,7 +74,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/versi
 
 ## era/modern-only
 
-**Refuses handshake-era clients.** Severity: info. Follows from the spec or its schema.
+**Refuses handshake-era clients.** Severity: info. The spec states the fact; that it deserves a finding is my call.
 
 Legacy clients have no fall-forward mechanism: a host that only speaks 2025-11-25 or earlier cannot connect at all. Fine if deliberate.
 
@@ -94,7 +94,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/versi
 
 ## era/old-legacy-version
 
-**Handshake settles on an older revision than offered.** Severity: low. Follows from the spec or its schema.
+**Handshake settles on an older revision than offered.** Severity: low. The spec states the fact; that it deserves a finding is my call.
 
 A server that supports the requested version must answer with it. Offered 2025-11-25, this one answered with something older, so it predates the features of that revision.
 
@@ -184,7 +184,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/basic/versi
 
 ## protocol/unknown-method
 
-**Unknown method is not answered with -32601.** Severity: low. Follows from the spec or its schema.
+**Unknown method is not answered with -32601.** Severity: low. The spec states the fact; that it deserves a finding is my call.
 
 JSON-RPC reserves -32601 for a method that does not exist, and clients use it to tell an old server from a broken one. Modern Streamable HTTP also requires status 404.
 
@@ -304,7 +304,7 @@ Reference: <https://ts.sdk.modelcontextprotocol.io/v2/servers/tools>
 
 ## tool/annotations-missing
 
-**Tool declares no behaviour hints.** Severity: medium. Follows from the spec or its schema.
+**Tool declares no behaviour hints.** Severity: medium. The spec states the fact; that it deserves a finding is my call.
 
 With no annotations a client must assume the defaults: not read-only, destructive, open-world. A careful host will ask the user to confirm every call, and a careless one cannot tell your search tool from your delete tool.
 
@@ -314,7 +314,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/schema#tool
 
 ## tool/destructive-by-default
 
-**Writing tool leaves `destructiveHint` unset.** Severity: low. Follows from the spec or its schema.
+**Writing tool leaves `destructiveHint` unset.** Severity: low. The spec states the fact; that it deserves a finding is my call.
 
 `destructiveHint` defaults to true. A tool that only adds things, and does not say so, is presented to the user as one that may destroy them.
 
@@ -324,7 +324,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/schema#tool
 
 ## tool/annotations-contradictory
 
-**Annotations contradict each other.** Severity: medium. Follows from the spec or its schema.
+**Annotations contradict each other.** Severity: medium. The spec states the fact; that it deserves a finding is my call.
 
 `destructiveHint` is only meaningful when `readOnlyHint` is false. A tool cannot both change nothing and destroy something.
 
@@ -404,7 +404,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 ## tool/no-params-open-schema
 
-**Parameterless tool accepts any object.** Severity: info. Follows from the spec or its schema.
+**Parameterless tool accepts any object.** Severity: info. The spec states the fact; that it deserves a finding is my call.
 
 For a tool with no parameters the spec recommends `additionalProperties: false`, so arguments sent by mistake are rejected instead of ignored.
 
@@ -444,7 +444,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 ## call/unknown-tool-not-protocol-error
 
-**Unknown tool answered with a result instead of a protocol error.** Severity: low. Follows from the spec or its schema.
+**Unknown tool answered with a result instead of a protocol error.** Severity: low. The spec states the fact; that it deserves a finding is my call.
 
 The spec files an unknown tool under protocol errors: a JSON-RPC error, as in its -32602 example. A result, even with `isError`, tells the client the call was dispatched.
 
@@ -454,7 +454,7 @@ Reference: <https://modelcontextprotocol.io/specification/2026-07-28/server/tool
 
 ## call/validation-as-protocol-error
 
-**Invalid arguments rejected with a protocol error.** Severity: medium. Follows from the spec or its schema.
+**Invalid arguments rejected with a protocol error.** Severity: medium. The spec states the fact; that it deserves a finding is my call.
 
 Input validation failures are tool execution errors: a result with `isError: true` and a message the model can act on. A JSON-RPC error goes to the host, and the model never learns what it got wrong.
 

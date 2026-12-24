@@ -6,7 +6,7 @@ import { rules } from "../dist/index.js";
 const BASIS = {
   "spec-must": "The spec says MUST.",
   "spec-should": "The spec says SHOULD.",
-  spec: "Follows from the spec or its schema.",
+  spec: "The spec states the fact; that it deserves a finding is my call.",
   opinion: "My opinion. The rationale is the argument.",
 };
 

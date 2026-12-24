@@ -165,7 +165,7 @@ Three other probes are always sent unless `--static`: a call to a tool that does
 
 ## Rules
 
-53 rules. Each has a stable id, a severity, and a basis: `spec: MUST`, `spec: SHOULD`, `spec` (it follows from the schema or the text), or `opinion`. Opinions are labelled in every report, and the rationale is the argument. Full text with references is in [docs/rules.md](docs/rules.md), which is generated from the code.
+53 rules. Each has a stable id, a severity, and a basis: `spec: MUST`, `spec: SHOULD`, `spec` (the spec states the fact, such as a default; that it deserves a finding is my call), or `opinion`. Opinions are labelled in every report, and the rationale is the argument. Full text with references is in [docs/rules.md](docs/rules.md), which is generated from the code.
 
 **Protocol eras.** The 2026-07-28 revision removed the `initialize` handshake. Servers now come in three kinds.
 
