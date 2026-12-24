@@ -1,0 +1,35 @@
+name: Action by ref
+
+# `uses: ./` in CI proves the action works from a checkout. This proves it
+# works the way everyone else uses it: fetched by ref into a job that never
+# checks this repository out, where it has to install and build itself.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "action.yml"
+      - ".github/workflows/action-by-ref.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  by-ref:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ACHultman/mcp-pedant@claude/release-hardening-3-release
+        with:
+          target: npx -y @modelcontextprotocol/server-sequential-thinking@2.2.2
+          fail-on: high
+          sarif-file: out.sarif
+          sarif-anchor: README.md
+      - name: The SARIF file was written where the job can find it
+        shell: bash
+        run: test -s out.sarif && grep -q '"version": "2.1.0"' out.sarif

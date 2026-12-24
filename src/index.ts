@@ -3,6 +3,7 @@ export { collect, DEFAULT_OPTIONS, type CollectOptions, type Target } from "./co
 export type { Evidence, ProbeLevel } from "./evidence.js";
 export { grade, type Grade } from "./grade.js";
 export { renderMarkdown, renderText } from "./report.js";
+export { renderSarif, type SarifOptions } from "./sarif.js";
 export { rules, ruleById, type Basis, type Finding, type Rule, type Severity } from "./rules/index.js";
 export { createServer } from "./server.js";
 export { environmentFor, type InheritEnv } from "./wire/stdio.js";
