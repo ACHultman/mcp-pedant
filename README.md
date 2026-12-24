@@ -86,7 +86,7 @@ npx -y github:ACHultman/mcp-pedant https://example.com/mcp
 npx -y github:ACHultman/mcp-pedant --header "Authorization: Bearer $TOKEN" https://example.com/mcp
 ```
 
-Newer npm releases refuse git dependencies unless you pass `--allow-git=all`. The first run clones and compiles, which takes a while. See [Install notes](#install-notes) for the measured numbers.
+npm 12 refuses git dependencies unless you pass `--allow-git=all`. The first run clones and compiles. See [Install notes](#install-notes) for the measured numbers.
 
 Useful flags:
 
@@ -133,6 +133,9 @@ The same audit is available as tools, so an agent building a server can review i
 
 ```sh
 claude mcp add pedant -- npx -y -p github:ACHultman/mcp-pedant mcp-pedant-server
+
+# npm 12
+claude mcp add pedant -- npx -y --allow-git=all -p github:ACHultman/mcp-pedant mcp-pedant-server
 ```
 
 | Tool | What it does |
@@ -279,9 +282,12 @@ So this is not the first, and I am not going to pretend. What it does that I cou
 
 ## Install notes
 
-Measured on my machine (M-series Mac, Node 24, npm 11), not a benchmark:
+Measured once on my machine (Mac, Node 24), not a benchmark:
 
-<!-- INSTALL-NOTES -->
+- `npx -y github:ACHultman/mcp-pedant --version` with an empty npm cache: about 9 seconds. That is a clone, a dependency install and a TypeScript build. With a warm cache: about 2 seconds.
+- npm 12 refuses git specs by default (`EALLOWGIT`). Add the flag: `npx -y --allow-git=all github:ACHultman/mcp-pedant ...`. npm 11 needs nothing.
+- An audit of a local Node server takes one to two seconds. Most of an `npx`-launched audit is the other server's own startup.
+- The installed tree is about 33 MB, nearly all of it the MCP SDK, Zod and Ajv.
 
 ## Development
 
