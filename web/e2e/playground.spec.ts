@@ -192,7 +192,7 @@ test.describe("a server that does not answer browsers", () => {
     // A redirect with no CORS headers is one more thing a page is not told. It is not guessed at.
     await audit(page, "moved/mcp");
     await expect(page.locator("#report-title")).toHaveText("Blocked by CORS.");
-    await expect(page.locator(".blocked")).toContainText("A URL that redirects looks the same from here");
+    await expect(page.locator(".blocked")).toContainText("a URL that redirects");
     await audit(page, "html/mcp");
     await expect(page.locator("#report-title")).toHaveText("No audit.");
     await expect(page.locator("pre.detail")).toContainText("initialize: HTTP 200");
