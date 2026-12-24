@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { grade } from "../src/grade.js";
+import { atOrAbove, grade } from "../src/grade.js";
 import { hasUsageGuidance, looksLikeSecret, nameTokens, restatesName, unboundedParameters } from "../src/rules/tools.js";
 import type { Finding, Severity } from "../src/rules/types.js";
 import { acceptsEmptyObject, buildInvalidArgs, compileSchema } from "../src/schema.js";
@@ -138,6 +138,12 @@ describe("grade", () => {
   test("a good server can still lose points, and a bad one bottoms out at zero", () => {
     expect(grade([finding("a/l", "low")]).score).toBeLessThan(100);
     expect(grade(Array.from({ length: 10 }, (_, n) => finding(`a/${String(n)}`, "high")))).toMatchObject({ score: 0, letter: "F" });
+  });
+  test("atOrAbove orders severities for --fail-on", () => {
+    expect(atOrAbove("high", "medium")).toBe(true);
+    expect(atOrAbove("medium", "medium")).toBe(true);
+    expect(atOrAbove("low", "medium")).toBe(false);
+    expect(atOrAbove("info", "info")).toBe(true);
   });
   test("letters", () => {
     expect(grade([finding("a/h", "high")]).letter).toBe("B");

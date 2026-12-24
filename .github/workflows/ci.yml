@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Rule documentation is up to date
+        run: npm run docs:rules && git diff --exit-code docs/rules.md
+      - name: Audit its own MCP server
+        run: node dist/cli.js --fail-on low -- node dist/server-main.js
+
+  # The published shape: pack it, install the tarball somewhere else, run the bins.
+  packed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm pack
+      - name: Install the tarball in an empty project and audit from there
+        run: |
+          tarball="$PWD/$(ls mcp-pedant-*.tgz)"
+          mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          npm init -y >/dev/null
+          npm install "$tarball"
+          npx mcp-pedant --version
+          npx mcp-pedant --fail-on low -- npx mcp-pedant-server
+
+  # The action, run the way a user's workflow would run it.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./
+        with:
+          target: node ${{ github.workspace }}/dist/server-main.js
+          fail-on: low

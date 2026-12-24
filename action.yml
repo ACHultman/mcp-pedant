@@ -1,0 +1,42 @@
+name: mcp-pedant
+description: Audit an MCP server against the spec and fail the job on findings. Deterministic, no API keys.
+author: Adam Hultman
+branding:
+  icon: check-square
+  color: gray-dark
+
+inputs:
+  target:
+    description: >-
+      What to audit: a Streamable HTTP URL, or the command that starts a stdio
+      server (for example "node dist/index.js"). The command is split on
+      whitespace and is not run through a shell.
+    required: true
+  fail-on:
+    description: Fail the step on findings at or above this severity (high, medium, low, info, never).
+    default: high
+  args:
+    description: Extra mcp-pedant flags, for example "--static --disable tools/inputs-unbounded".
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Build mcp-pedant
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        if [ ! -f dist/cli.js ]; then
+          npm ci --no-audit --no-fund
+        fi
+    - name: Audit
+      shell: bash
+      env:
+        PEDANT_TARGET: ${{ inputs.target }}
+        PEDANT_FAIL_ON: ${{ inputs.fail-on }}
+        PEDANT_ARGS: ${{ inputs.args }}
+      # The inputs are expanded unquoted on purpose: word splitting turns them
+      # into arguments, and nothing in them is evaluated as shell.
+      run: |
+        set -f
+        node "$GITHUB_ACTION_PATH/dist/cli.js" --fail-on "$PEDANT_FAIL_ON" --summary-file "$GITHUB_STEP_SUMMARY" $PEDANT_ARGS -- $PEDANT_TARGET

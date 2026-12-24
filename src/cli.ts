@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { audit, type AuditConfig } from "./audit.js";
 import type { Target } from "./collect.js";
@@ -33,6 +33,8 @@ What it calls
 Output
   --json            print the report as JSON
   --markdown        print the report as markdown
+  --summary-file <path>  also append the markdown report to a file, for example
+                    $GITHUB_STEP_SUMMARY
   --evidence        print the raw record the rules ran on, as JSON, for debugging
                     a finding you disagree with
   --fail-on <sev>   exit 1 if any finding is at or above high, medium, low or
@@ -61,6 +63,7 @@ interface Parsed {
   json: boolean;
   markdown: boolean;
   evidence: boolean;
+  summaryFile: string | null;
   failOn: Severity | "never" | null;
   level: ProbeLevel;
   quiet: boolean;
@@ -87,6 +90,7 @@ export function parseArgs(argv: string[]): Parsed {
     json: false,
     markdown: false,
     evidence: false,
+    summaryFile: null,
     failOn: null,
     level: "safe",
     quiet: false,
@@ -161,6 +165,9 @@ export function parseArgs(argv: string[]): Parsed {
       }
       case "--disable":
         parsed.disable.push(...value(arg).split(",").map((id) => id.trim()).filter(Boolean));
+        break;
+      case "--summary-file":
+        parsed.summaryFile = value(arg);
         break;
       case "--config":
         parsed.configPath = value(arg);
@@ -303,6 +310,8 @@ export async function main(argv: string[]): Promise<number> {
     else if (parsed.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     else if (parsed.markdown) process.stdout.write(renderMarkdown(report));
     else process.stdout.write(`${parsed.quiet ? "" : "\n"}${renderText(report, { color: parsed.color })}`);
+
+    if (parsed.summaryFile !== null) appendFileSync(parsed.summaryFile, renderMarkdown(report));
 
     if (report.fatal !== null) return 2;
     if (failOn === "never") return 0;

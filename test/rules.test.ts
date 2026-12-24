@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
+import { judge } from "../src/audit.js";
 import { collect } from "../src/collect.js";
 import type { Evidence, Json } from "../src/evidence.js";
 import { rules } from "../src/rules/index.js";
@@ -126,6 +127,31 @@ describe("behaviour: one fault, one rule", () => {
   test.concurrent.each(cases)("$label", async ({ id, flags, via, also }) => {
     const target = via === "stdio" ? stdioTarget(flags) : httpTarget(flags);
     expect(await auditIds(target)).toEqual([id, ...also].sort());
+  });
+});
+
+describe("severity and wording that depend on what was observed", () => {
+  let clean: Evidence;
+  beforeAll(async () => {
+    clean = await collect(httpTarget({}, "https://fixture.example/mcp"), FAST);
+  });
+  const stdio = (coldStartMs: number, viaPackageRunner: boolean): Evidence => ({
+    ...structuredClone(clean),
+    stdio: { coldStartMs, viaPackageRunner, stdoutNoise: [], stdoutNoiseCount: 0, stderrBytes: 0, exitedOnEof: true, exitMs: 5 },
+  });
+
+  test.each([
+    [2900, false, []],
+    [3100, false, ["low"]],
+    [10_500, false, ["medium"]],
+    [10_500, true, ["info"]],
+  ])("a %i ms cold start (package runner: %s) is %j", (ms, runner, expected) => {
+    expect(judge(stdio(ms, runner)).map((finding) => finding.severity)).toEqual(expected);
+  });
+
+  test("the unknown-tool finding reports the isError flag it saw", async () => {
+    const evidence = await collect(httpTarget({ unknownToolAsResult: true }), FAST);
+    expect(judge(evidence)[0]?.message).toContain("`isError: true`");
   });
 });
 

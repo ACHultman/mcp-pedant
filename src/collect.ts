@@ -405,6 +405,7 @@ export async function collect(target: Target, overrides: Partial<CollectOptions>
     }
     // The secondary connection has told us what it can.
     if (target.kind === "stdio" && modern.session && legacy.session) await legacyWire.close();
+    if (target.kind === "stdio" && !modern.session) await modernWire.close();
 
     if (options.level !== "static") {
       progress("probing error handling");
