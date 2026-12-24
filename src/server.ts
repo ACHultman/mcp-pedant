@@ -24,6 +24,10 @@ const ruleShape = z.object({
   title: z.string(),
   rationale: z.string(),
   ref: z.string().describe("URL of the spec or SDK section the rule rests on."),
+  cites: z
+    .array(z.object({ quote: z.string().describe("The sentence, verbatim."), url: z.string() }))
+    .optional()
+    .describe("The spec sentences the rule relies on. Present on every rule whose basis is spec-must or spec-should."),
   fix: z.string(),
 });
 
