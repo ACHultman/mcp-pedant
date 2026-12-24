@@ -16,7 +16,7 @@ A code review for your MCP server from someone who has actually read the spec.
 Point it at a server. It connects as a client, reads what the server declares, pokes it carefully, and writes down what it would say in review. Every finding names a rule, the reason, the fix, and the page of the spec or SDK docs it comes from. Rules that claim the spec's authority quote the sentence. It is deterministic. It calls no model, needs no API key, and sends nothing anywhere.
 
 ```sh
-# a stdio server: everything after -- is the command
+# a stdio server: everything after -- is the command that starts yours
 npx -y github:ACHultman/mcp-pedant#v0.3.0 -- node dist/index.js
 
 # a Streamable HTTP endpoint
@@ -29,6 +29,8 @@ This is the official filesystem reference server, unedited:
 
 ```
 $ mcp-pedant -- npx -y @modelcontextprotocol/server-filesystem@2.5.0 .
+
+mcp-pedant 0.3.0  npx -y @modelcontextprotocol/server-filesystem@2.5.0 .
 
 secure-filesystem-server 2.5.0  stdio, 2026-07-28 + 2025-11-25
 Grade A  94/100  0 high, 0 medium, 2 low, 2 info
@@ -88,7 +90,7 @@ Solid. What is left is the kind of thing that gets fixed on a Friday.
 
 That is a good server, and it still lost six points. That is the idea. Both findings that cost points are tagged `[opinion]`, because they are mine and not the spec's. The last section says exactly what was run against the server and what was not.
 
-My own servers get the same treatment. [receipts-mcp](https://github.com/ACHultman/receipts-mcp) scored 97: its handler capped a claim at 500 characters and its schema never mentioned it. [The fix](https://github.com/ACHultman/receipts-mcp/commit/5ae92d00a54365649abdb510733a957f32ed1cbe) moved the limits into the schema. It and [too-loud](https://github.com/ACHultman/too-loud) now run this audit in their own CI.
+My own servers get the same treatment. [receipts-mcp](https://github.com/ACHultman/receipts-mcp) scored 97: its handler capped a claim at 500 characters and its schema never mentioned it. [The fix](https://github.com/ACHultman/receipts-mcp/commit/5ae92d00a54365649abdb510733a957f32ed1cbe) moved the limits into the schema. It, [too-loud](https://github.com/ACHultman/too-loud), [Blame](https://github.com/ACHultman/Blame) and [make-the-ferry](https://github.com/ACHultman/make-the-ferry) now run this audit in their own CI.
 
 Writing a server and want the short version? [What a careful MCP server looks like](docs/careful-server.md) is the rules as a checklist.
 
@@ -405,6 +407,13 @@ npm run test:e2e     # the page in Chromium, Firefox and WebKit, with axe
 Rules are pure functions over a recorded `Evidence` object. All the I/O happens first, in `src/collect.ts` and `src/collect-core.ts`; the rules in `src/rules/` never touch the network. Each rule is tested against a fixture server that commits exactly one sin, and the test requires that rule and no other to fire. The same fixtures run over a real child process and a real HTTP socket.
 
 If a rule is wrong about the spec, that is the worst kind of bug this project can have. Open an issue with the output of `--evidence`. [CONTRIBUTING.md](CONTRIBUTING.md) says what a new rule needs, [SECURITY.md](SECURITY.md) says how to report a vulnerability and what the threat model is, and [CHANGELOG.md](CHANGELOG.md) says what changed.
+
+## Related
+
+- [mcp-pedant](https://github.com/ACHultman/mcp-pedant): the reviewer. It audits an MCP server and cites the spec for each finding.
+- [mcp-stickler](https://github.com/ACHultman/mcp-stickler): the proxy. It sits between a client and a stdio server and enforces a policy.
+- [careful-mcp-server](https://github.com/ACHultman/careful-mcp-server): the starter. It writes a TypeScript MCP server that passes the review.
+- [claude-plugins](https://github.com/ACHultman/claude-plugins): the marketplace. It installs my MCP servers as Claude Code plugins.
 
 ## Licence
 
