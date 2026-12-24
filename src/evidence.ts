@@ -54,6 +54,13 @@ export interface ToolProbe {
   minimalSkipped?: string;
 }
 
+/** A `resources/read` of a listed resource, or a `prompts/get` of a listed prompt. */
+export interface FetchProbe {
+  /** The resource's URI or the prompt's name. */
+  subject: string;
+  outcome: Outcome;
+}
+
 export interface StdioEvidence {
   /** Spawn to first reply, in milliseconds. */
   coldStartMs: number | null;
@@ -107,6 +114,14 @@ export interface Evidence {
     unknownTool: Outcome | null;
     unsupportedVersion: Outcome | null;
     tools: Record<string, ToolProbe>;
+    /** The first few listed resources, read. Reading is what resources are for. */
+    resources: FetchProbe[];
+    /** A read of a URI the server cannot have. */
+    unknownResource: Outcome | null;
+    /** Listed prompts that take no required arguments, fetched with none. */
+    prompts: FetchProbe[];
+    /** A get of a prompt name the server does not list. */
+    unknownPrompt: Outcome | null;
   };
   elapsedMs: number;
 }

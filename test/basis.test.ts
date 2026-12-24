@@ -76,6 +76,18 @@ describe("a finding does not claim more authority than the revision the server s
     ]);
   });
 
+  test("annotations did not exist before 2025-03-26", async () => {
+    const bare = (evidence: Evidence): Evidence => {
+      const edited = structuredClone(evidence);
+      delete (edited.lists.tools.items[2] as Json)["annotations"];
+      return edited;
+    };
+    const current = bare(await collect(httpTarget({ eras: "legacy" }), FAST));
+    const old = bare(await collect(httpTarget({ eras: "legacy", legacyVersion: "2024-11-05" }), FAST));
+    expect(judge(current).find((finding) => finding.id === "tool/annotations-missing")?.basis).toBe("spec");
+    expect(judge(old).find((finding) => finding.id === "tool/annotations-missing")?.basis).toBe("opinion");
+  });
+
   test("tool-name guidance dates from 2025-11-25", async () => {
     const named = (evidence: Evidence): Evidence => {
       const edited = structuredClone(evidence);

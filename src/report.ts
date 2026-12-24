@@ -110,6 +110,8 @@ function exercisedLines(report: Report): string[] {
   else if (exercised.counts.tools > 0 && exercised.unfinished.length === 0) lines.push("No tool was called with valid arguments, so no result was compared with its output schema.");
   if (exercised.unfinished.length > 0) lines.push(`Called with no arguments and gave up waiting: ${exercised.unfinished.join(", ")}. Not held against it.`);
   if (exercised.sentInvalid.length > 0) lines.push(`Sent arguments their own schema rejects: ${exercised.sentInvalid.join(", ")}.`);
+  if (exercised.read.length > 0) lines.push(`Read ${exercised.read.length === 1 ? "this resource" : "these resources"}: ${exercised.read.join(", ")}.`);
+  if (exercised.fetched.length > 0) lines.push(`Fetched ${exercised.fetched.length === 1 ? "this prompt" : "these prompts"} with no arguments: ${exercised.fetched.join(", ")}.`);
   for (const [reason, names] of Object.entries(exercised.notCalled)) {
     lines.push(`Did not call (${reason}): ${names.join(", ")}.`);
   }

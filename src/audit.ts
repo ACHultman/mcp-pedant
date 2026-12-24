@@ -25,6 +25,10 @@ export interface Exercised {
   sentInvalid: string[];
   /** Tools never called, by reason. */
   notCalled: Record<string, string[]>;
+  /** Listed resources that were read. */
+  read: string[];
+  /** Listed prompts that were fetched with no arguments. */
+  fetched: string[];
 }
 
 export interface Report {
@@ -95,6 +99,8 @@ export function exercisedOf(evidence: Evidence): Exercised {
     unfinished,
     sentInvalid,
     notCalled,
+    read: evidence.probes.resources.map((probe) => probe.subject),
+    fetched: evidence.probes.prompts.map((probe) => probe.subject),
   };
 }
 
