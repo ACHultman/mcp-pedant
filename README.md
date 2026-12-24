@@ -4,6 +4,13 @@
 
 A code review for your MCP server from someone who has actually read the spec.
 
+<picture>
+  <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset=".github/readme/hero-dark-narrow.svg">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg">
+  <source media="(max-width: 640px)" srcset=".github/readme/hero-light-narrow.svg">
+  <img src=".github/readme/hero-light.svg" width="836" alt="Terminal output of mcp-pedant auditing the official filesystem reference server. Grade A, 94 out of 100: no high or medium findings, 2 low, 2 info. The first finding, that a tool description says what the tool does and not when to call it, is shown in full with its reason, its fix and a link to the spec. The other three findings are listed by title, then the start of the section saying what the audit did to the server, then the closing remark: Solid. What is left is the kind of thing that gets fixed on a Friday.">
+</picture>
+
 Point it at a server. It connects as a client, reads what the server declares, pokes it carefully, and writes down what it would say in review. Every finding names a rule, the reason, the fix, and the page of the spec or SDK docs it comes from. Rules that claim the spec's authority quote the sentence. It is deterministic. It calls no model, needs no API key, and sends nothing anywhere.
 
 ```sh

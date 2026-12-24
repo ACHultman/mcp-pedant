@@ -39,3 +39,7 @@ High is for things that break a client or expose a user. Medium is for things a 
 ## Not wanted
 
 Rules that need a model to judge. Rules about style. Audits of named third-party servers written up as findings: I test against them, and I report what I find to them, not about them.
+
+## The README picture
+
+The terminal picture at the top of the README is drawn from real output by `scripts/render-hero.mjs`. If you change what the tool prints, run `npm run build && npm run hero`, look at the four files in `.github/readme/`, and commit them. It audits the filesystem reference server, so it needs the network, and the report includes a response time, so it is not checked in CI. The header of the script says what is cut and what styling is added.
