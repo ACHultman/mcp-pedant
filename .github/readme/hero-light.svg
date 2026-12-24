@@ -7,7 +7,7 @@
 <g font-family='ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace' font-size="13" fill="#1f2328">
 <text x="418" y="22" text-anchor="middle" font-size="12" fill="#59636e">mcp-pedant</text>
 <text x="28" y="64" fill="#59636e">$</text><text x="43.6" y="64" textLength="78" font-weight="bold">mcp-pedant</text><text x="129.4" y="64" textLength="444.6" fill="#59636e">-- npx -y @modelcontextprotocol/server-filesystem@2.5.0 .</text>
-<text x="28" y="104" textLength="78" font-weight="bold">mcp-pedant</text><text x="113.8" y="104" textLength="39">0.2.0</text><text x="168.4" y="104" textLength="421.2" fill="#59636e">npx -y @modelcontextprotocol/server-filesystem@2.5.0 .</text>
+<text x="28" y="104" textLength="78" font-weight="bold">mcp-pedant</text><text x="113.8" y="104" textLength="39">0.3.0</text><text x="168.4" y="104" textLength="421.2" fill="#59636e">npx -y @modelcontextprotocol/server-filesystem@2.5.0 .</text>
 <text x="28" y="144" textLength="234" font-weight="bold">secure-filesystem-server 2.5.0</text><text x="277.6" y="144" textLength="234" fill="#59636e">stdio, 2026-07-28 + 2025-11-25</text>
 <text x="28" y="164" textLength="54.6" font-weight="bold">Grade A</text><text x="98.2" y="164" textLength="46.8">94/100</text><text x="160.6" y="164" textLength="241.8" fill="#59636e">0 high, 0 medium, 2 low, 2 info</text>
 <text x="28" y="204" textLength="23.4" fill="#1b7c83">LOW</text><text x="82.6" y="204" textLength="436.8" font-weight="bold">Description says what the tool does, not when to call it</text><text x="535" y="204" textLength="265.2" fill="#59636e">tool/description-no-usage-guidance</text>
@@ -25,7 +25,7 @@
 <text x="28" y="504" textLength="31.2" fill="#59636e">INFO</text><text x="82.6" y="504" textLength="288.6" font-weight="bold">Parameterless tool accepts any object</text><text x="386.8" y="504" textLength="257.4" fill="#59636e">tool/no-params-open-schema [spec]</text>
 <text x="28" y="524" textLength="23.4" fill="#59636e">...</text>
 <text x="28" y="564" textLength="78" font-weight="bold">What I did</text>
-<text x="43.6" y="584" textLength="639.6">Connected over stdio speaking 2026-07-28 and 2025-11-25, first reply after 395 ms.</text>
+<text x="43.6" y="584" textLength="639.6">Connected over stdio speaking 2026-07-28 and 2025-11-25, first reply after 508 ms.</text>
 <text x="43.6" y="604" textLength="312">Read 18 tools, 0 prompts and 1 resource.</text>
 <text x="43.6" y="624" textLength="686.4">Called with no arguments, because they are declared read-only: list_allowed_directories.</text>
 <text x="28" y="644" textLength="23.4" fill="#59636e">...</text>

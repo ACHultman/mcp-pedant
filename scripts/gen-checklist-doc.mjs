@@ -99,7 +99,7 @@ lines.push(
   "## Then check it",
   "",
   "```sh",
-  "npx -y github:ACHultman/mcp-pedant#v0.2.0 -- node dist/index.js",
+  "npx -y github:ACHultman/mcp-pedant#v0.3.0 -- node dist/index.js",
   "```",
   "",
   `Rules with no line above, because they are observations more than advice: ${unused.join(", ")}.`,
